@@ -1604,9 +1604,32 @@ void tHydroModel::UnSaturatedZone(double dt)
 									ThRiNf = get_InitMoist_depthZ(NfNew);
 									NfNew += (Mdelt - NfNew*Ths)/(Ths - ThRiNf);
 									if (NfNew >= (NwtNew + Psib)) {
-										NfNew = NtNew = NwtNew = 0.0;
-										MuNew = MiNew = 0.0;
-										RuNew = RiNew = 0.0;
+										// Front reached the capillary fringe:
+										// collapse the wedge into the water
+										// table conservatively (same as
+										// Perched_Evol / Perched_SurfSat).
+										// The original code always saturated
+										// the column with no runoff:
+										//   NfNew = NtNew = NwtNew = 0;
+										//   MuNew = MiNew = 0;
+										// which lost MuNew - NwtOld*Ths when
+										// the column was over-full and created
+										// NwtOld*Ths - MuNew when it was not.
+										// CJC2026
+										if (MuNew >= NwtOld*Ths) {
+											sbsrf += (MuNew - NwtOld*Ths)/dt;
+											NfNew = NtNew = NwtNew = 0.0;
+											MuNew = MiNew = 0.0;
+											RuNew = RiNew = 0.0;
+										}
+										else {
+											Mdelt = Ths*NwtOld - MuNew;
+											NwtNew = Newton(Mdelt, NwtOld);
+											MiNew = get_Total_Moist(NwtNew);
+											MuNew = MiNew;
+											NfNew = NtNew = NwtNew;
+											RuNew = RiNew = 0.0;
+										}
 									}
 									else {
 										NtNew = 0.0;
