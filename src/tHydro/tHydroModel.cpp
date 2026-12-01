@@ -3009,9 +3009,9 @@ void tHydroModel::ComputeFluxesEdgesND()
 
 				// Compute Voronoi polygon shape factor and constrain the model dynamics
 				if (Width) {
-					deficit = cndest->getVArea()/(Width*Width*10.0E-6);
-					if (deficit <= 0.1)
-						QOut *= deficit;
+					double shapeFactor = cndest->getVArea()/(Width*Width*1.0E-6);
+					if (shapeFactor <= 0.1)
+						QOut *= shapeFactor;
 				}
 
 				if (cnorg->getID() == -1 || cndest->getID() == -1) {
