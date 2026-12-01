@@ -1710,7 +1710,11 @@ void tHydroModel::UnSaturatedZone(double dt)
                             }
                             else {
                                 if (MuNew > Ths*NwtNew) {
-                                    sbsrf += (MuNew  - Ths*NwtNew);
+                                    // sbsrf is a rate [mm/hr]; the excess is
+                                    // a depth, so divide by dt. Original:
+                                    //   sbsrf += (MuNew - Ths*NwtNew);
+                                    // CJC2026
+                                    sbsrf += (MuNew - Ths*NwtNew)/dt;
                                     NfNew = NtNew = NwtNew = 0.0;
                                     MuNew = MiNew = 0.0;
                                     RuNew = RiNew = 0.0;
