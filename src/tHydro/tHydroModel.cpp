@@ -1056,9 +1056,19 @@ void tHydroModel::UnSaturatedZone(double dt)
 				if (R1 <= 0.0)
 					Pixel_State = StormToInterTransition;
     }
-			if (Ksat == 0.0)
-				Pixel_State = Perched_SurfSat;
   }
+
+		// Impermeable soil: nothing infiltrates, so a column whose water
+		// table is below the surface goes to the Ksat == 0 branch of
+		// Perched_SurfSat, which leaves its moisture untouched. This also
+		// overrides WTGetsToSurf, which would fill the column from rain and
+		// lateral inflow. Original code applied the override only inside
+		// the (Pixel_State == -1000) block:
+		//     if (Ksat == 0.0)
+		//         Pixel_State = Perched_SurfSat;
+		// CJC2026
+		if ((Ksat == 0.0) && (NwtOld > 0.0))
+			Pixel_State = Perched_SurfSat;
 
 		// Print old values of state variables
 		PrintOldVars( cn, ce, Ractual, Pixel_State );
@@ -2014,13 +2024,28 @@ void tHydroModel::UnSaturatedZone(double dt)
 				else
 					IntStormVar = 0.0;
 
+				// Impermeable soil: nothing enters the column, so all of
+				// R1 = (R + QpIn - QpOut)*Cos + qrunon leaves as runoff.
+				// Rain and runon go to hsrf; lateral subsurface inflow
+				// from upslope exfiltrates as psrf (as in WTStaysAtSurf).
+				// Original code dropped QpIn and qrunon:
+				//     hsrf += R*Cos;
+				// The column keeps its moisture, which stays hydrostatic
+				// with Nwt (set at initialization and by SaturatedZone).
+				// Original code zeroed it while Nwt > 0:
+				//     MuNew=MiNew=0.0;
+				// SaturatedZone then read Mi = 0 as a full-depth deficit,
+				// pushed Nwt down and refilled Mu, and the next step
+				// deleted the refill, draining the cell. CJC2026
 				if (Ksat == 0.0) {
-					MuNew=MiNew=0.0;
+					MuNew=MuOld;
+					MiNew=MiOld;
 					RiNew=RuNew=0.0;
 					NfNew=NtNew=0.0;
 					NwtNew=NwtOld;
 					QpOut=0.0;
-					hsrf+=R*Cos;
+					hsrf += R*Cos + qrunon;
+					psrf = QpIn*Cos;
 				}
 					else  {
 						NwtNew = NwtOld;
