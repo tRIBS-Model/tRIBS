@@ -2058,15 +2058,39 @@ void tHydroModel::UnSaturatedZone(double dt)
 								ThRiNf = get_InitMoist_depthZ(NfNew);
 								NfNew += (MuNew - (AA+BB))/(Ths-ThRiNf);
 								if (NfNew >= (NwtNew+Psib)) {
-									if (MuNew >= (NwtOld*Ths))
-										sbsrf += (MuNew - NwtOld*Ths);
-									NwtNew = 0.0;
-									RiNew = RuNew = 0.0;
-									MiNew = MuNew = 0.0;
-									NfNew = NtNew = 0.0;
+									// Front reached the capillary fringe:
+									// collapse the wedge into the water table
+									// conservatively (same as Perched_Evol).
+									// The original code always saturated the
+									// column:
+									//   if (MuNew >= NwtOld*Ths)
+									//       sbsrf += (MuNew - NwtOld*Ths);
+									//   NwtNew = MuNew = MiNew = 0;
+									// The excess depth went into the sbsrf
+									// rate without /dt, and when MuNew <
+									// NwtOld*Ths saturating the column created
+									// the missing water. CJC2026
+									if (MuNew >= NwtOld*Ths) {
+										sbsrf += (MuNew - NwtOld*Ths)/dt;
+										NwtNew = NfNew = NtNew = 0.0;
+										MuNew = MiNew = 0.0;
+										RiNew = RuNew = 0.0;
+									}
+									else {
+										Mdelt = Ths*NwtOld - MuNew;
+										NwtNew = Newton(Mdelt, NwtOld);
+										MiNew = get_Total_Moist(NwtNew);
+										MuNew = MiNew;
+										NfNew = NtNew = NwtNew;
+										RiNew = RuNew = 0.0;
+									}
 								}
 								else {
-									MuNew = AA+BB;
+									// The wedge excess was absorbed by
+									// advancing NfNew above; MuNew already
+									// holds it. The original MuNew = AA+BB
+									// used AA, BB from before NfNew moved
+									// and destroyed that excess. CJC2026
 									RuNew = Ksat*F*NfNew/expm1(F*NfNew);
 								}
 							}
