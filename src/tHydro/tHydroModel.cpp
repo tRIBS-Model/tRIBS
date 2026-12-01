@@ -639,9 +639,8 @@ void tHydroModel::CheckMoistureContent(tCNode *cn)
 
 	Mdelt = get_Total_Moist(NwtOld);
 	if (fabs(MiOld-Mdelt) >= 1.0E-3) {
+		// Warning only; the re-initialization below ran only in verbose mode. CJC2026
 		if (simCtrl->Verbose_label == 'Y') {
-            double dM;
-
 			cout <<"Warning! Initial. moist. imb., ID = "<<ID
 			<<"; MiOld = "<<MiOld<<"; MActual = "<<Mdelt<<endl;
 			cout << "Node #" << cn->getID()<<" ("<<cn->getX()<<","
@@ -664,14 +663,10 @@ void tHydroModel::CheckMoistureContent(tCNode *cn)
 			cout << "NtNew = " << cn->getNtNew()  <<";\n";
 			cout << endl << flush;
 
-			// Re-initialize such element
-			dM = MuOld - MiOld;
-			MiNew = Mdelt;
-			MuNew = MiNew + dM;
-			cn->setMuNew(MuNew);
-			cn->setMiNew(MiNew);
-			cn->setMuOld(MuNew);
-			cn->setMiOld(MiNew);
+			// Original re-initialization:
+			//     dM = MuOld - MiOld; MiNew = Mdelt; MuNew = MiNew + dM;
+			//     cn->setMuNew(MuNew); cn->setMiNew(MiNew);
+			//     cn->setMuOld(MuNew); cn->setMiOld(MiNew);
 		}
 	}
 	}
@@ -2210,21 +2205,13 @@ void tHydroModel::UnSaturatedZone(double dt)
 			if (sbsrf<0.0) cout<<"\nWarning: RUNOFF - sbsrf < 0: id = "<<cn->getID()<<"\n";
 			if (psrf<0.0)  cout<<"\nWarning:  RUNOFF - psrf  < 0: id = "<<cn->getID()<<"\n";
 
-			if (hsrf>999999.) {
-				cout<<"\nWarning! RUNOFF comp.- hsrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				hsrf = 0.0;
-			}
-			if (sbsrf>999999.) {
-				cout<<"\nWarning! RUNOFF comp.- sbsrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				sbsrf = 0.0;
-			}
-			if (psrf>999999.) {
-				cout<<"\nWarning! RUNOFF comp.- psrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				psrf = 0.0;
-			}
+			// Warnings only; verbose mode used to also zero these. CJC2026
+			if (hsrf>999999.)
+				cout<<"\nWarning! RUNOFF comp.- hsrf  > 999999: id = "<<cn->getID()<<"\n\n";
+			if (sbsrf>999999.)
+				cout<<"\nWarning! RUNOFF comp.- sbsrf  > 999999: id = "<<cn->getID()<<"\n\n";
+			if (psrf>999999.)
+				cout<<"\nWarning! RUNOFF comp.- psrf  > 999999: id = "<<cn->getID()<<"\n\n";
 
 			if (MuNew < MiNew)
 				cout<<"\nWarning: MuNew < MiNew -- ENDDD --: id = "<<cn->getID()<<"\n\n";
@@ -3756,11 +3743,9 @@ void tHydroModel::SaturatedZone(double dtGW)
 				cout <<cn->getID()<<"\n\n";
 			}
 
-			if (satsrf>999999.0) {
-				cout<<"\nWarning: RUNOFF comp.- satsrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				satsrf = 0.0;
-			}
+			// Warning only; verbose mode used to also zero satsrf. CJC2026
+			if (satsrf>999999.0)
+				cout<<"\nWarning: RUNOFF comp.- satsrf  > 999999: id = "<<cn->getID()<<"\n\n";
 
 			if (MuNew<MiNew) {
 				cout <<"\nWarning: Total moisture content (MuNew) < MiNew: id = ";
@@ -4374,22 +4359,22 @@ double tHydroModel::Newton(double dM, double Nwt)
 			}
 		}
 
-		if (simCtrl->Verbose_label == 'Y') {
-			cout<<"\nWarning: NEWTON 1: NO convergence in "<<ITMAX<<" steps\n";
-			cout<<"\nERROR = "<<fvalue
-				<<";  Nwt_initial = "<<Nwt
-				<<";  dM = "<<dM
-				<<";  Nwt_estim = "<<x
-				<<";  ID = "<<ID
-				<<"\nInitial value is kept..."
-				<<endl<<endl<<flush;
-		}
-		
 		if ((fabs(fdvalue) < DMIN) || (fabs(dx) < DX_TOL))  { // added by CJC2020
 			x = Nwt_estim;
 		}
 
 		else { // added by CJC2020
+			// Warning moved here; it printed even after convergence. CJC2026
+			if (simCtrl->Verbose_label == 'Y') {
+				cout<<"\nWarning: NEWTON 1: NO convergence in "<<ITMAX<<" steps\n";
+				cout<<"\nERROR = "<<fvalue
+					<<";  Nwt_initial = "<<Nwt
+					<<";  dM = "<<dM
+					<<";  Nwt_estim = "<<x
+					<<";  ID = "<<ID
+					<<"\nInitial value is kept..."
+					<<endl<<endl<<flush;
+			}
 			x = Nwt;
 		}
 	}
@@ -4435,12 +4420,13 @@ double tHydroModel::Newton(double dM, double Nwt, double Nf, int flag) const
 
 	for (x = xinit, i=0; i<ITMAX; x-=dx, i++) {
 		polyn(x, Nwt, fvalue, fdvalue, C1, C2, C3);
+		// Returns in both modes; it used to return only in verbose mode. CJC2026
 		if (fabs(fdvalue) < DMIN) {
 			if (simCtrl->Verbose_label == 'Y') {
 				cout<<"\nWarning NEWTON: Derivative fell below minimum." <<endl;
 				cout<<"ID = "<<ID<<"; fdvalue = "<<fdvalue<<endl;
-				return(x);
 			}
+			return(x);
 		}
 		dx = fvalue/fdvalue;
 		if (fabs(dx) < DX_TOL) {
