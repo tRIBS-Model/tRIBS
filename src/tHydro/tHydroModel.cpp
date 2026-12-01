@@ -3582,8 +3582,13 @@ void tHydroModel::SaturatedZone(double dtGW)
 
 								if (Mdelt >= NfOld*Ths) {
 									Mdelt -= NfOld*Ths;
-									dM3 = NwtOld;
-									NwtOld = NwtNew;
+									// NwtOld is left at the step-start depth: Recharge,
+									// RechDisch and TotGWchange below use NwtNew - NwtOld.
+									// Original code overwrote it here and restored it only
+									// in the NtOld > 0 collapse below:
+									//     dM3 = NwtOld;
+									//     NwtOld = NwtNew;
+									// CJC2026
 
 									// Redistribute imbalance
 									dM1 = Ths*(NwtNew+Psib-NfNew);
@@ -3603,8 +3608,13 @@ void tHydroModel::SaturatedZone(double dtGW)
 									Mdelt = dM1 - dM2;
 									if (Mdelt < 0.0)
 										cout<<"\nWarning: GW Model: Mdelt< 0:id = "<<cn->getID()<<"\n";
-									dM3 = NwtOld;
-									NwtOld = NwtNew;
+									// NwtOld is left at the step-start depth: Recharge,
+									// RechDisch and TotGWchange below use NwtNew - NwtOld.
+									// Original code overwrote it here and restored it only
+									// in the NtOld > 0 collapse below:
+									//     dM3 = NwtOld;
+									//     NwtOld = NwtNew;
+									// CJC2026
 									// Redistribute imbalance
 									dM1 = Ths*(NwtNew+Psib-NfNew);
 									//dM2 = get_Z1Z2_Moist(NfNew, NwtNew+Psib, NwtNew);
@@ -3622,7 +3632,6 @@ void tHydroModel::SaturatedZone(double dtGW)
 								if (NfNew >= (NwtNew+Psib)) {
 									if (NtOld > 0.0) {
 										Mdelt = -dtGW*(cn->getGwaterChng()*1.0E-6)*Cos/Area;
-										NwtOld = dM3;
 										NwtNew = Newton((Ths*NwtOld - (MuOld+Mdelt)),(NtOld-Psib));
 										MuNew = MiNew = get_Total_Moist(NwtNew);
 										RiNew = RuNew = 0.0;
