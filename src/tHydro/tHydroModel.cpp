@@ -752,6 +752,14 @@ void tHydroModel::SetupNodeUSZ(tCNode *cn)
 *************************************************************************/
 double tHydroModel::MaxSoilETRate(tCNode *cn, double dt)
 {
+	// Impermeable soil: UnSaturatedZone leaves the column untouched
+	// (Perched_SurfSat, Ksat == 0), so it cannot supply soil ET. Any
+	// demand would make R negative and hsrf < 0, which the router drops
+	// (tKinemat only routes srf > 0), creating the reported ET from
+	// nothing. Wet-canopy evaporation is unaffected. CJC2026
+	if (cn->getKs() == 0.0)
+		return 0.0;
+
 	double DtoB = cn->getBedrockDepth();
 
 	// Brooks-Corey retention parameters (as SetupNodeUSZ sets them)
