@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file. Each entry is a
 * **Impermeable Soils (`Ksat = 0`):** Fixed lateral inflow being discarded, soil moisture being reset every time step (which let groundwater drain the cell), and soil ET being created from nothing on cells with `Ksat = 0`.
 * **Groundwater Recharge Output:** Fixed recharge output (pixel `Recharge`, spatial `RechDisch`) missing the water table change when a rising water table met a perched wedge. Hydrologic states are unaffected.
 * **Verbose Mode:** Fixed verbose output (`-V`) changing model results. Verbose mode now only prints warnings.
+* **Radiation Sheltering (`OPTRADSHELT` 1-3):** The sky view factor formula gave 0.785 on open flat ground instead of 1, which reduced diffuse shortwave and longwave radiation everywhere (Big Spring median 0.71, now 0.99). Horizon angles were stored under the opposite direction, only 8 of the 16 directions were distinct, and the direct-beam check always used the same horizon direction instead of the one facing the sun. Radiation reflected from surrounding terrain now uses 1 - sky view, which was negative with `OPTRADSHELT = 3`. In the Big Spring benchmark, ET decreased by 1% and outlet volume increased by 0.2%.
 
 ### Removed
 * **Runon Module Disabled:** `OPTRUNON = 1` now stops the model at startup with an error. The existing runon scheme double-counted water routed from upslope cells and is being redesigned. Runs with `OPTRUNON = 0`, or without the keyword, are unaffected. ([#137](https://github.com/tRIBS-Model/tRIBS/pull/137))
