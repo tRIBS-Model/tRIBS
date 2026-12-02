@@ -639,9 +639,8 @@ void tHydroModel::CheckMoistureContent(tCNode *cn)
 
 	Mdelt = get_Total_Moist(NwtOld);
 	if (fabs(MiOld-Mdelt) >= 1.0E-3) {
+		// Warning only; the re-initialization below ran only in verbose mode. CJC2026
 		if (simCtrl->Verbose_label == 'Y') {
-            double dM;
-
 			cout <<"Warning! Initial. moist. imb., ID = "<<ID
 			<<"; MiOld = "<<MiOld<<"; MActual = "<<Mdelt<<endl;
 			cout << "Node #" << cn->getID()<<" ("<<cn->getX()<<","
@@ -664,14 +663,10 @@ void tHydroModel::CheckMoistureContent(tCNode *cn)
 			cout << "NtNew = " << cn->getNtNew()  <<";\n";
 			cout << endl << flush;
 
-			// Re-initialize such element
-			dM = MuOld - MiOld;
-			MiNew = Mdelt;
-			MuNew = MiNew + dM;
-			cn->setMuNew(MuNew);
-			cn->setMiNew(MiNew);
-			cn->setMuOld(MuNew);
-			cn->setMiOld(MiNew);
+			// Original re-initialization:
+			//     dM = MuOld - MiOld; MiNew = Mdelt; MuNew = MiNew + dM;
+			//     cn->setMuNew(MuNew); cn->setMiNew(MiNew);
+			//     cn->setMuOld(MuNew); cn->setMiOld(MiNew);
 		}
 	}
 	}
@@ -752,6 +747,14 @@ void tHydroModel::SetupNodeUSZ(tCNode *cn)
 *************************************************************************/
 double tHydroModel::MaxSoilETRate(tCNode *cn, double dt)
 {
+	// Impermeable soil: UnSaturatedZone leaves the column untouched
+	// (Perched_SurfSat, Ksat == 0), so it cannot supply soil ET. Any
+	// demand would make R negative and hsrf < 0, which the router drops
+	// (tKinemat only routes srf > 0), creating the reported ET from
+	// nothing. Wet-canopy evaporation is unaffected. CJC2026
+	if (cn->getKs() == 0.0)
+		return 0.0;
+
 	double DtoB = cn->getBedrockDepth();
 
 	// Brooks-Corey retention parameters (as SetupNodeUSZ sets them)
@@ -1048,9 +1051,19 @@ void tHydroModel::UnSaturatedZone(double dt)
 				if (R1 <= 0.0)
 					Pixel_State = StormToInterTransition;
     }
-			if (Ksat == 0.0)
-				Pixel_State = Perched_SurfSat;
   }
+
+		// Impermeable soil: nothing infiltrates, so a column whose water
+		// table is below the surface goes to the Ksat == 0 branch of
+		// Perched_SurfSat, which leaves its moisture untouched. This also
+		// overrides WTGetsToSurf, which would fill the column from rain and
+		// lateral inflow. Original code applied the override only inside
+		// the (Pixel_State == -1000) block:
+		//     if (Ksat == 0.0)
+		//         Pixel_State = Perched_SurfSat;
+		// CJC2026
+		if ((Ksat == 0.0) && (NwtOld > 0.0))
+			Pixel_State = Perched_SurfSat;
 
 		// Print old values of state variables
 		PrintOldVars( cn, ce, Ractual, Pixel_State );
@@ -1604,9 +1617,32 @@ void tHydroModel::UnSaturatedZone(double dt)
 									ThRiNf = get_InitMoist_depthZ(NfNew);
 									NfNew += (Mdelt - NfNew*Ths)/(Ths - ThRiNf);
 									if (NfNew >= (NwtNew + Psib)) {
-										NfNew = NtNew = NwtNew = 0.0;
-										MuNew = MiNew = 0.0;
-										RuNew = RiNew = 0.0;
+										// Front reached the capillary fringe:
+										// collapse the wedge into the water
+										// table conservatively (same as
+										// Perched_Evol / Perched_SurfSat).
+										// The original code always saturated
+										// the column with no runoff:
+										//   NfNew = NtNew = NwtNew = 0;
+										//   MuNew = MiNew = 0;
+										// which lost MuNew - NwtOld*Ths when
+										// the column was over-full and created
+										// NwtOld*Ths - MuNew when it was not.
+										// CJC2026
+										if (MuNew >= NwtOld*Ths) {
+											sbsrf += (MuNew - NwtOld*Ths)/dt;
+											NfNew = NtNew = NwtNew = 0.0;
+											MuNew = MiNew = 0.0;
+											RuNew = RiNew = 0.0;
+										}
+										else {
+											Mdelt = Ths*NwtOld - MuNew;
+											NwtNew = Newton(Mdelt, NwtOld);
+											MiNew = get_Total_Moist(NwtNew);
+											MuNew = MiNew;
+											NfNew = NtNew = NwtNew;
+											RuNew = RiNew = 0.0;
+										}
 									}
 									else {
 										NtNew = 0.0;
@@ -1710,7 +1746,11 @@ void tHydroModel::UnSaturatedZone(double dt)
                             }
                             else {
                                 if (MuNew > Ths*NwtNew) {
-                                    sbsrf += (MuNew  - Ths*NwtNew);
+                                    // sbsrf is a rate [mm/hr]; the excess is
+                                    // a depth, so divide by dt. Original:
+                                    //   sbsrf += (MuNew - Ths*NwtNew);
+                                    // CJC2026
+                                    sbsrf += (MuNew - Ths*NwtNew)/dt;
                                     NfNew = NtNew = NwtNew = 0.0;
                                     MuNew = MiNew = 0.0;
                                     RuNew = RiNew = 0.0;
@@ -1979,13 +2019,28 @@ void tHydroModel::UnSaturatedZone(double dt)
 				else
 					IntStormVar = 0.0;
 
+				// Impermeable soil: nothing enters the column, so all of
+				// R1 = (R + QpIn - QpOut)*Cos + qrunon leaves as runoff.
+				// Rain and runon go to hsrf; lateral subsurface inflow
+				// from upslope exfiltrates as psrf (as in WTStaysAtSurf).
+				// Original code dropped QpIn and qrunon:
+				//     hsrf += R*Cos;
+				// The column keeps its moisture, which stays hydrostatic
+				// with Nwt (set at initialization and by SaturatedZone).
+				// Original code zeroed it while Nwt > 0:
+				//     MuNew=MiNew=0.0;
+				// SaturatedZone then read Mi = 0 as a full-depth deficit,
+				// pushed Nwt down and refilled Mu, and the next step
+				// deleted the refill, draining the cell. CJC2026
 				if (Ksat == 0.0) {
-					MuNew=MiNew=0.0;
+					MuNew=MuOld;
+					MiNew=MiOld;
 					RiNew=RuNew=0.0;
 					NfNew=NtNew=0.0;
 					NwtNew=NwtOld;
 					QpOut=0.0;
-					hsrf+=R*Cos;
+					hsrf += R*Cos + qrunon;
+					psrf = QpIn*Cos;
 				}
 					else  {
 						NwtNew = NwtOld;
@@ -2058,15 +2113,39 @@ void tHydroModel::UnSaturatedZone(double dt)
 								ThRiNf = get_InitMoist_depthZ(NfNew);
 								NfNew += (MuNew - (AA+BB))/(Ths-ThRiNf);
 								if (NfNew >= (NwtNew+Psib)) {
-									if (MuNew >= (NwtOld*Ths))
-										sbsrf += (MuNew - NwtOld*Ths);
-									NwtNew = 0.0;
-									RiNew = RuNew = 0.0;
-									MiNew = MuNew = 0.0;
-									NfNew = NtNew = 0.0;
+									// Front reached the capillary fringe:
+									// collapse the wedge into the water table
+									// conservatively (same as Perched_Evol).
+									// The original code always saturated the
+									// column:
+									//   if (MuNew >= NwtOld*Ths)
+									//       sbsrf += (MuNew - NwtOld*Ths);
+									//   NwtNew = MuNew = MiNew = 0;
+									// The excess depth went into the sbsrf
+									// rate without /dt, and when MuNew <
+									// NwtOld*Ths saturating the column created
+									// the missing water. CJC2026
+									if (MuNew >= NwtOld*Ths) {
+										sbsrf += (MuNew - NwtOld*Ths)/dt;
+										NwtNew = NfNew = NtNew = 0.0;
+										MuNew = MiNew = 0.0;
+										RiNew = RuNew = 0.0;
+									}
+									else {
+										Mdelt = Ths*NwtOld - MuNew;
+										NwtNew = Newton(Mdelt, NwtOld);
+										MiNew = get_Total_Moist(NwtNew);
+										MuNew = MiNew;
+										NfNew = NtNew = NwtNew;
+										RiNew = RuNew = 0.0;
+									}
 								}
 								else {
-									MuNew = AA+BB;
+									// The wedge excess was absorbed by
+									// advancing NfNew above; MuNew already
+									// holds it. The original MuNew = AA+BB
+									// used AA, BB from before NfNew moved
+									// and destroyed that excess. CJC2026
 									RuNew = Ksat*F*NfNew/expm1(F*NfNew);
 								}
 							}
@@ -2126,21 +2205,13 @@ void tHydroModel::UnSaturatedZone(double dt)
 			if (sbsrf<0.0) cout<<"\nWarning: RUNOFF - sbsrf < 0: id = "<<cn->getID()<<"\n";
 			if (psrf<0.0)  cout<<"\nWarning:  RUNOFF - psrf  < 0: id = "<<cn->getID()<<"\n";
 
-			if (hsrf>999999.) {
-				cout<<"\nWarning! RUNOFF comp.- hsrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				hsrf = 0.0;
-			}
-			if (sbsrf>999999.) {
-				cout<<"\nWarning! RUNOFF comp.- sbsrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				sbsrf = 0.0;
-			}
-			if (psrf>999999.) {
-				cout<<"\nWarning! RUNOFF comp.- psrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				psrf = 0.0;
-			}
+			// Warnings only; verbose mode used to also zero these. CJC2026
+			if (hsrf>999999.)
+				cout<<"\nWarning! RUNOFF comp.- hsrf  > 999999: id = "<<cn->getID()<<"\n\n";
+			if (sbsrf>999999.)
+				cout<<"\nWarning! RUNOFF comp.- sbsrf  > 999999: id = "<<cn->getID()<<"\n\n";
+			if (psrf>999999.)
+				cout<<"\nWarning! RUNOFF comp.- psrf  > 999999: id = "<<cn->getID()<<"\n\n";
 
 			if (MuNew < MiNew)
 				cout<<"\nWarning: MuNew < MiNew -- ENDDD --: id = "<<cn->getID()<<"\n\n";
@@ -3009,9 +3080,9 @@ void tHydroModel::ComputeFluxesEdgesND()
 
 				// Compute Voronoi polygon shape factor and constrain the model dynamics
 				if (Width) {
-					deficit = cndest->getVArea()/(Width*Width*10.0E-6);
-					if (deficit <= 0.1)
-						QOut *= deficit;
+					double shapeFactor = cndest->getVArea()/(Width*Width*1.0E-6);
+					if (shapeFactor <= 0.1)
+						QOut *= shapeFactor;
 				}
 
 				if (cnorg->getID() == -1 || cndest->getID() == -1) {
@@ -3498,8 +3569,13 @@ void tHydroModel::SaturatedZone(double dtGW)
 
 								if (Mdelt >= NfOld*Ths) {
 									Mdelt -= NfOld*Ths;
-									dM3 = NwtOld;
-									NwtOld = NwtNew;
+									// NwtOld is left at the step-start depth: Recharge,
+									// RechDisch and TotGWchange below use NwtNew - NwtOld.
+									// Original code overwrote it here and restored it only
+									// in the NtOld > 0 collapse below:
+									//     dM3 = NwtOld;
+									//     NwtOld = NwtNew;
+									// CJC2026
 
 									// Redistribute imbalance
 									dM1 = Ths*(NwtNew+Psib-NfNew);
@@ -3519,8 +3595,13 @@ void tHydroModel::SaturatedZone(double dtGW)
 									Mdelt = dM1 - dM2;
 									if (Mdelt < 0.0)
 										cout<<"\nWarning: GW Model: Mdelt< 0:id = "<<cn->getID()<<"\n";
-									dM3 = NwtOld;
-									NwtOld = NwtNew;
+									// NwtOld is left at the step-start depth: Recharge,
+									// RechDisch and TotGWchange below use NwtNew - NwtOld.
+									// Original code overwrote it here and restored it only
+									// in the NtOld > 0 collapse below:
+									//     dM3 = NwtOld;
+									//     NwtOld = NwtNew;
+									// CJC2026
 									// Redistribute imbalance
 									dM1 = Ths*(NwtNew+Psib-NfNew);
 									//dM2 = get_Z1Z2_Moist(NfNew, NwtNew+Psib, NwtNew);
@@ -3538,7 +3619,6 @@ void tHydroModel::SaturatedZone(double dtGW)
 								if (NfNew >= (NwtNew+Psib)) {
 									if (NtOld > 0.0) {
 										Mdelt = -dtGW*(cn->getGwaterChng()*1.0E-6)*Cos/Area;
-										NwtOld = dM3;
 										NwtNew = Newton((Ths*NwtOld - (MuOld+Mdelt)),(NtOld-Psib));
 										MuNew = MiNew = get_Total_Moist(NwtNew);
 										RiNew = RuNew = 0.0;
@@ -3663,11 +3743,9 @@ void tHydroModel::SaturatedZone(double dtGW)
 				cout <<cn->getID()<<"\n\n";
 			}
 
-			if (satsrf>999999.0) {
-				cout<<"\nWarning: RUNOFF comp.- satsrf  "
-				<<"> 999999: id = "<<cn->getID()<<"\n\t\t-> Assigned to zero\n\n";
-				satsrf = 0.0;
-			}
+			// Warning only; verbose mode used to also zero satsrf. CJC2026
+			if (satsrf>999999.0)
+				cout<<"\nWarning: RUNOFF comp.- satsrf  > 999999: id = "<<cn->getID()<<"\n\n";
 
 			if (MuNew<MiNew) {
 				cout <<"\nWarning: Total moisture content (MuNew) < MiNew: id = ";
@@ -4281,22 +4359,22 @@ double tHydroModel::Newton(double dM, double Nwt)
 			}
 		}
 
-		if (simCtrl->Verbose_label == 'Y') {
-			cout<<"\nWarning: NEWTON 1: NO convergence in "<<ITMAX<<" steps\n";
-			cout<<"\nERROR = "<<fvalue
-				<<";  Nwt_initial = "<<Nwt
-				<<";  dM = "<<dM
-				<<";  Nwt_estim = "<<x
-				<<";  ID = "<<ID
-				<<"\nInitial value is kept..."
-				<<endl<<endl<<flush;
-		}
-		
 		if ((fabs(fdvalue) < DMIN) || (fabs(dx) < DX_TOL))  { // added by CJC2020
 			x = Nwt_estim;
 		}
 
 		else { // added by CJC2020
+			// Warning moved here; it printed even after convergence. CJC2026
+			if (simCtrl->Verbose_label == 'Y') {
+				cout<<"\nWarning: NEWTON 1: NO convergence in "<<ITMAX<<" steps\n";
+				cout<<"\nERROR = "<<fvalue
+					<<";  Nwt_initial = "<<Nwt
+					<<";  dM = "<<dM
+					<<";  Nwt_estim = "<<x
+					<<";  ID = "<<ID
+					<<"\nInitial value is kept..."
+					<<endl<<endl<<flush;
+			}
 			x = Nwt;
 		}
 	}
@@ -4342,12 +4420,13 @@ double tHydroModel::Newton(double dM, double Nwt, double Nf, int flag) const
 
 	for (x = xinit, i=0; i<ITMAX; x-=dx, i++) {
 		polyn(x, Nwt, fvalue, fdvalue, C1, C2, C3);
+		// Returns in both modes; it used to return only in verbose mode. CJC2026
 		if (fabs(fdvalue) < DMIN) {
 			if (simCtrl->Verbose_label == 'Y') {
 				cout<<"\nWarning NEWTON: Derivative fell below minimum." <<endl;
 				cout<<"ID = "<<ID<<"; fdvalue = "<<fdvalue<<endl;
-				return(x);
 			}
+			return(x);
 		}
 		dx = fvalue/fdvalue;
 		if (fabs(dx) < DX_TOL) {

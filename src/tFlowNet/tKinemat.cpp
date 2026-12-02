@@ -569,7 +569,8 @@ void tKinemat::SurfaceFlow() {
     if (tGraph::hasLastReach())
 #endif
     theOFStream << std::fixed << std::setprecision(4) << currentTime
-                << "," << Qout << "," << OutletNode->getHlevel() << "\n";
+                << "," << std::scientific << std::setprecision(6) << Qout
+                << "," << OutletNode->getHlevel() << "\n";
     return;
 }
 
