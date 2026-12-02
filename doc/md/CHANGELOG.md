@@ -2,6 +2,14 @@
 # Changelog 
 All notable changes to this project are documented in this file. Each entry is a brief summary; for full details, see the tRIBS Wiki or the linked pull request.
 
+## [6.1.0] -[Unreleased]
+
+### Fixed
+* **Channel Transmission Losses:** With `OPTPERCOLATION = 1` or `2`, the routing solver removed the full bed loss even when the channel held less water, and the reported loss (`ChannelPerc`) was booked repeatedly from recession depths that never drained. Losses are now capped at the water available at each node, the same value is used by the solver and the outputs, and reported losses match the water removed from the channel. Reported `ChannelPerc` drops substantially (40-65x lower in the Big Spring benchmark).
+
+### Changed & Refactored
+* **Channel Routing Scheme:** The kinematic wave solver in `tKinemat` created water during recessions, because its absolute convergence tolerance left channel depths frozen and the scheme produced negative depths that were clamped back to a positive value. Routing now uses an implicit upwind finite volume scheme with a flow-scaled convergence tolerance, and no longer creates water (Big Spring routing mass error went from 9% to under 0.1% of runoff). Peak flows and timing for larger events are nearly unchanged, but recession tails are lower and outlet volumes are a few percent smaller, so existing calibrations should be rechecked.
+
 ## [6.0.2] -[Unreleased]
 
 ### Added

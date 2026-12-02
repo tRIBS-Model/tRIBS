@@ -682,9 +682,9 @@ void tKinemat::RunRoutingModel(int it, int *check, double timeStep) {
 
         // Run kinematic wave routing model
         if (NNodesIter.DatRef() == 2)
-            SolveForTwoNodeReach(C, Y1, Y2, Y3, reis, his, qit, H0);
+            SolveForTwoNodeReach(C, Y1, Y2, Y3, reis, his, Qin, H0);
         else
-            KinematWave(C, Y1, Y2, Y3, reis, his, qit, H0, check);
+            KinematWave(C, Y1, Y2, Y3, reis, his, Qin, H0, check);
 
         // Clamp computed water depths to zero. Transmission losses can drive depths
         // slightly negative during low-flow conditions. Negative depths cause pow(h, 5/3) to produce NaN.
@@ -1071,13 +1071,15 @@ void tKinemat::ComputeCoefficientArrays() {
         //Computation of  Chezy friction coefficient Ci*Bi
         C[i] = 1. / rifis[i] * sqrt(siis[i]) * bis[i];
 
+        // Y2: lumped storage of node i+1's control volume over dt; Y1, Y3 unused.
+        // Was consistent Galerkin mass: Y1 = 1/6*a[i+1]*b[i+2], Y2 = 1/3*(a[i]+a[i+1])*b[i+1], Y3 = 1/6*a[i]*b[i] (all /dt)
         if (i < m1) {
-            Y1[i] = 1. / 6. * ais[i + 1] * bis[i + 2] / dt; // <-it starts from 2nd point
-            Y2[i] = 1. / 3. * (ais[i] + ais[i + 1]) * bis[i + 1] / dt;
-            Y3[i] = 1. / 6. * ais[i] * bis[i] / dt;
+            Y1[i] = 0.0;
+            Y2[i] = 0.5 * (ais[i] + ais[i + 1]) * bis[i + 1] / dt;
+            Y3[i] = 0.0;
         } else if (i == m1) {
-            Y2[m1] = 1. / 3. * ais[m1] * bis[m] / dt;
-            Y3[m1] = 1. / 6. * ais[m1] * bis[m1] / dt;
+            Y2[m1] = 0.5 * ais[m1] * bis[m] / dt;
+            Y3[m1] = 0.0;
         }
     }
     return;
@@ -1099,23 +1101,16 @@ void tKinemat::AssignLateralInflux() {
     Preach = 0.0; //ASM
 
     // ---------------------------------------------------------
-    // In general case, Reff is calculated
-    // in the following way (Zero-th node excluded):
-    // (i = 0):        Reff[i] = Rb[0]*ais[0] + Rb[1]*ais[1]
-    // (0 < i < m1):   Reff[i] = Rb[i]*ais[i] + Rb[i+1]*ais[i+1]
-    // (i = m1)        Reff[m1] = Rb[m1]*ais[m1]
-    //   Where Rb is lateral influx on a
-    //   stream reach of unit length
-    // So, Reff is sort of continuous function
-    // approximated by piece-wise linear polynoms
-    // 'reis' does not have coefficient 1/2 in the equations
-    // so, the actual influx 1/2*Reff = reis
+    // Qeff of node i is lateral influx to the link downstream of it and
+    // enters the control volume of node i+1, so reis[i] is the influx to
+    // equation i (node i+1). The basin outlet's own Qeff enters the last node.
+    // Was Galerkin: reis[i] = (Qeff[i] + Qeff[i+1])/2
     // ---------------------------------------------------------
 
-    // --- Artificial variation in time ---
-
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n; i++) {
         reis[i] = 0.0;
+        clis[i] = 0.0;
+    }
 
     i = 0;
     cmove = cHead;  // Points to the current stream head
@@ -1132,200 +1127,71 @@ void tKinemat::AssignLateralInflux() {
     // Otherwise, its Qeff will be accounted when it is
     // a Stream Head for the down slope stream reach
     if (cmove == OutletNode)
-        reis[i] = RetrieveQeff(cmove);
+        reis[m1] += RetrieveQeff(cmove);
 
-    // --------------------------------------------------
-    // Now, we consider that the influx in a node
-    // is actually a lateral influx to a stream
-    // link lying downstream of the current node
-    //             Reff(i) = Qeff(i)
-    // --------------------------------------------------
-    //        Qeff(0)    Qeff(1)   Qeff(2)
-    //          |          |         |
-    //          |          |         |
-    //          |          |         |
-    //          |          |         |
-    //          v          v         v
-    //          o----------o---------o---------o
-    //
-
-    for (i = 0; i < m; i++) {
-        if (i < m1) { //ASM added {
-            reis[i] = (reis[i] + reis[i + 1]) / 2.;
-
-            //ASM Percolation:
-            //ASM 2/8/2017: (Next many lines)
-            if (percolationOption == 3) {        //ASM Green Ampt Method
-                /*if ( (reis[i]/cmove->getVArea() ) < ChannelConduc) {
-					clis[i] = reis[i];
-					reis[i] = 0.0;
-				}
-				else {*/
-                if (cmove->getFt() > 0) {    // Check if there is already an infiltration front
-                    Ft = cmove->getFt();
-                    Ft_previous = Ft;
-                    Ft = Ft + ChannelConduc * dt;
-                } else {                // if no front, estimate Ft_init
-                    Ft_init = ChannelConduc * dt;
-                    Ft = Ft_init;
-                    Ft_previous = 0.0;
-                }
-                Ft_prime = 0.0;
-                PsiF = ((2 * PoreInd + 3) / (2 * PoreInd + 6) * abs(PsiB)) / 1000;
-                //DeltTh = channelPorosity - cmove->getRootMoisture();
-                DeltTh = channelPorosity;
-                test = 0;
-                while (test < 100) { //Start with Ft_prime = 0
-                    Ft_prime = Ft_previous + ChannelConduc * dt + PsiF * DeltTh * log(1 + Ft / (PsiF * DeltTh));
-                    if (Ft_prime <= Ft * 1.1 && Ft_prime >= Ft * 0.9)
-                        test = 111;
-                    test += 1;
-                    Ft = Ft_prime;
-                }
-                rate = 0.0;
-                rate = ChannelConduc * ((PsiF * DeltTh + Ft) / Ft);
-                NodeLoss[i] = rate * channelPorosity * cmove->getVArea();
-                if (reis[i] > 0) {
-                    reis1 = reis[i] - NodeLoss[i];
-                    if (reis1 < 0) {
-                        clis[i] = reis[i];
-                        reis[i] = 0.0;
-                    } else {
-                        clis[i] = NodeLoss[i];
-                        reis[i] = reis1;
-                    }
-                } else
-                    clis[i] = 0.0;
-                IntStormVar = cmove->getIntStormVar();
-                /*if (IntStormVar < 5) //ASM originally was < IntStormMax
-						cmove->setFt(Ft_prime);
-					else */
-                cmove->setFt(0.0);
-                //}
-                Preach += clis[i];
-            } else if (percolationOption == 1 || percolationOption == 2) {
-                // Apply bed infiltration loss to this interior link.
-                // When water is present (his[i] > 0), the full NodeLoss is applied
-                // even if it exceeds the lateral inflow. reis[i] is allowed to go
-                // negative, which the kinematic wave solver correctly interprets as
-                // a net sink withdrawing water from in-channel flow.
-                // When the channel is dry, loss is capped at available lateral inflow.
-                if (his[i] > 0.0) {
-                    // The solver still receives the full potential sink (routing
-                    // unchanged), but the ledger (clis -> setChannelPerc -> mrf
-                    // ChannelPerc) books only what the node can supply this time
-                    // step: stored water in its control volume plus incoming
-                    // lateral influx. Otherwise the full Darcy rate is reported
-                    // indefinitely off tiny recession depths.
-                    double ctrlLen = 0.5 * ais[i];
-                    if (i > 0)
-                        ctrlLen += 0.5 * ais[i - 1];
-                    double availRate = his[i] * bis[i] * ctrlLen / dt;
-                    if (reis[i] > 0.0)
-                        availRate += reis[i];
-                    clis[i] = (NodeLoss[i] < availRate) ? NodeLoss[i] : availRate;
-                    reis[i] -= NodeLoss[i];
-                } else if (reis[i] > NodeLoss[i]) {
-                    clis[i] = NodeLoss[i];
-                    reis[i] -= NodeLoss[i];
-                } else {
-                    // Guard because reis[i] should theoretically never be negative at this point in the code
-                    if (reis[i] > 0.0) {
-                        clis[i] = reis[i];
-                    } else {
-                        clis[i] = 0.0;
-                    }
-                    reis[i] = 0.0;
-                }
-                Preach += clis[i]; // ASM 2/16/2017 this sums percolation in the channel
-            }
-
-
-        } //ASM
-        else if (i == m1) {
-            if (cend == OutletNode)
-                reis[i] += reis[m];
-            reis[i] /= 2.;
-
-            //ASM 2/8/2017: (Next 10 lines)
-            if (percolationOption == 3) {        //ASM Green Ampt Method
-                /*if ( (reis[i]/cmove->getVArea() ) < ChannelConduc) {
-					clis[i] = reis[i];
-					reis[i] = 0.0;
-				}
-				else {*/
-                if (cmove->getFt() > 0) {    // Check if there is already an infiltration front
-                    Ft = cmove->getFt();
-                    Ft_previous = Ft;
-                    Ft = Ft + ChannelConduc * dt;
-                } else {                // if no front, estimate Ft_init
-                    Ft_init = ChannelConduc * dt;
-                    Ft = Ft_init;
-                    Ft_previous = 0.0;
-                }
-                Ft_prime = 0.0;
-                PsiF = ((2 * PoreInd + 3) / (2 * PoreInd + 6) * abs(PsiB)) / 1000;
-                //DeltTh = channelPorosity - cmove->getRootMoisture();
-                DeltTh = channelPorosity;
-                test = 0;
-                while (test < 100) { //Start with Ft_prime = 0
-                    Ft_prime = Ft_previous + ChannelConduc * dt + PsiF * DeltTh * log(1 + Ft / (PsiF * DeltTh));
-                    if (Ft_prime <= Ft * 1.1 && Ft_prime >= Ft * 0.9)
-                        test = 111;
-                    test += 1;
-                    Ft = Ft_prime;
-                }
-                rate = 0.0;
-                rate = ChannelConduc * ((PsiF * DeltTh + Ft) / Ft);
-                NodeLoss[i] = rate * channelPorosity * cmove->getVArea();
-                if (reis[i] > 0) {
-                    reis1 = reis[i] - NodeLoss[i];
-                    if (reis1 < 0) {
-                        clis[i] = reis[i];
-                        reis[i] = 0.0;
-                    } else {
-                        clis[i] = NodeLoss[i];
-                        reis[i] = reis1;
-                    }
-                } else
-                    clis[i] = 0.0;
-                IntStormVar = cmove->getIntStormVar();
-                /*if (IntStormVar < 5) //ASM originally < IntStormMax
-						cmove->setFt(Ft_prime);
-					else */
-                cmove->setFt(0.0);
-                //}
-                Preach += clis[i];
-            } else if (percolationOption == 1 || percolationOption == 2) {
-                // Same logic as interior links above applied to the last link in
-                // reach, including the availability cap on the booked loss.
-                if (his[i] > 0.0) {
-                    double ctrlLen = 0.5 * ais[i];
-                    if (i > 0)
-                        ctrlLen += 0.5 * ais[i - 1];
-                    double availRate = his[i] * bis[i] * ctrlLen / dt;
-                    if (reis[i] > 0.0)
-                        availRate += reis[i];
-                    clis[i] = (NodeLoss[i] < availRate) ? NodeLoss[i] : availRate;
-                    reis[i] -= NodeLoss[i];
-                } else if (reis[i] > NodeLoss[i]) {
-                    clis[i] = NodeLoss[i];
-                    reis[i] -= NodeLoss[i];
-                } else {
-                    // Guard because reis[i] should theoretically never be negative at this point in the code
-                    if (reis[i] > 0.0) {
-                        clis[i] = reis[i];
-                    } else {
-                        clis[i] = 0.0;
-                    }
-                    reis[i] = 0.0;
-                }
-                Preach += clis[i]; // ASM 2/16/2017 this sums percolation in the channel reach
-            } //end ASM
+    if (percolationOption == 1 || percolationOption == 2) {
+        for (i = 0; i < m; i++) {
+            // Bed loss on link i is taken from node i+1, capped at what that node can
+            // supply this step (stored water plus positive lateral influx). The solver
+            // and the ledger (clis -> ChannelPerc) get the same value, and depths stay >= 0.
+            double availRate = Y2[i] * his[i + 1];
+            if (reis[i] > 0.0)
+                availRate += reis[i];
+            clis[i] = (NodeLoss[i] < availRate) ? NodeLoss[i] : availRate;
+            reis[i] -= clis[i];
+            Preach += clis[i]; // ASM 2/16/2017 this sums percolation in the channel
         }
-
+    } else if (percolationOption == 3) { //ASM Green Ampt Method (disabled at startup)
+        for (i = 0; i < m; i++) {
+            /*if ( (reis[i]/cmove->getVArea() ) < ChannelConduc) {
+    					clis[i] = reis[i];
+    					reis[i] = 0.0;
+    				}
+    				else {*/
+            if (cmove->getFt() > 0) {    // Check if there is already an infiltration front
+                Ft = cmove->getFt();
+                Ft_previous = Ft;
+                Ft = Ft + ChannelConduc * dt;
+            } else {                // if no front, estimate Ft_init
+                Ft_init = ChannelConduc * dt;
+                Ft = Ft_init;
+                Ft_previous = 0.0;
+            }
+            Ft_prime = 0.0;
+            PsiF = ((2 * PoreInd + 3) / (2 * PoreInd + 6) * abs(PsiB)) / 1000;
+            //DeltTh = channelPorosity - cmove->getRootMoisture();
+            DeltTh = channelPorosity;
+            test = 0;
+            while (test < 100) { //Start with Ft_prime = 0
+                Ft_prime = Ft_previous + ChannelConduc * dt + PsiF * DeltTh * log(1 + Ft / (PsiF * DeltTh));
+                if (Ft_prime <= Ft * 1.1 && Ft_prime >= Ft * 0.9)
+                    test = 111;
+                test += 1;
+                Ft = Ft_prime;
+            }
+            rate = 0.0;
+            rate = ChannelConduc * ((PsiF * DeltTh + Ft) / Ft);
+            NodeLoss[i] = rate * channelPorosity * cmove->getVArea();
+            if (reis[i] > 0) {
+                reis1 = reis[i] - NodeLoss[i];
+                if (reis1 < 0) {
+                    clis[i] = reis[i];
+                    reis[i] = 0.0;
+                } else {
+                    clis[i] = NodeLoss[i];
+                    reis[i] = reis1;
+                }
+            } else
+                clis[i] = 0.0;
+            IntStormVar = cmove->getIntStormVar();
+            /*if (IntStormVar < 5) //ASM originally was < IntStormMax
+    						cmove->setFt(Ft_prime);
+    					else */
+            cmove->setFt(0.0);
+            //}
+            Preach += clis[i];
+        }
     }
-
 
     return;
 }
@@ -1559,16 +1425,18 @@ void tKinemat::PrintFlowStacks(ofstream &Otp, tCNode *cmove) {
 void tKinemat::SolveForTwoNodeReach(double *Cd, double *Y1d,
                                     double *Y2d, double *Y3d,
                                     double *Reff, double *HLev,
-                                    double Qit, double H0d) {
+                                    double Qup, double H0d) {
     double XX;
     double c1, c2, c3;
 
     // Pay attention, values start from 0...
 
     // XX[0] is the specified by the boundary condition
-    c1 = 0.5 * Cd[1];
-    c2 = 0.5 * Y2d[0];  // we get 1/6*l_0*b_1/dt
-    c3 = 2 * Y3d[0] * (H0d - HLev[0]) - c2 * HLev[1] - Qit - Reff[0];
+    // Upwind: C1*h^(5/3) + Y2*(h - h_old) - Qup - Reff = 0
+    // Was: c1 = 0.5*C1, c2 = 0.5*Y2, c3 = 2*Y3*(H0 - H0_old) - c2*h_old - Qin/2 - Reff
+    c1 = Cd[1];
+    c2 = Y2d[0];
+    c3 = -c2 * HLev[1] - Qup - Reff[0];
 
     // If c3 is somehow turns out to be positive, just keep the
     // level from the preceding time step. c3 _must_ be negative
@@ -1603,7 +1471,9 @@ void tKinemat::SolveForTwoNodeReach(double *Cd, double *Y1d,
 *****************************************************************************/
 
 #define MAXITS 200
-#define TOLF   1.0e-4
+// Convergence on F (m3/s) is relative to the reach's flow scale; was absolute TOLF = 1.0e-4
+#define RTOLF  1.0e-6
+#define ATOLF  1.0e-12
 #define TOLMIN 1.0e-6
 #define TOLX   1.0e-7
 #define STPMX  100.0
@@ -1611,7 +1481,7 @@ void tKinemat::SolveForTwoNodeReach(double *Cd, double *Y1d,
 void tKinemat::KinematWave(double *c, double *y1,
                            double *y2, double *y3,
                            double *Reff, double *HLev,
-                           double Qit, double Hupp, int *check) {
+                           double Qup, double Hupp, int *check) {
     int ITER;
     int i;
     double *X, *X1, *XR;
@@ -1646,7 +1516,7 @@ void tKinemat::KinematWave(double *c, double *y1,
         X[i] = X1[i] = HLev[i + 1]; //Iterations start using levels for time (t-1)
 
     // The following two must be used together
-    ComputeFunction(F, c, y1, y2, y3, Reff, X1, HLev, Qit, Hupp, n);
+    ComputeFunction(F, c, y1, y2, y3, Reff, X1, HLev, Qup, Hupp, n);
 
     //ControlPrint(ControlOut, F, m);
     for (sum = 0.0, i = 0; i < m; i++)
@@ -1656,14 +1526,23 @@ void tKinemat::KinematWave(double *c, double *y1,
     // Compute minimization function 'f'
     f = fmin(F, m);
 
+    // Flow scale: largest of inflow, total lateral influx, and node discharge at time (t)
+    double qscale = Qup, rsum = 0.0;
+    for (i = 0; i < m; i++)
+        rsum += fabs(Reff[i]);
+    qscale = FMAX(qscale, rsum);
+    for (i = 0; i < n; i++)
+        qscale = FMAX(qscale, c[i] * pow(HLev[i], 5. / 3.));
+    double tolF = FMAX(RTOLF * qscale, ATOLF);
+
     // Test the initial guess for being root
-    // ...more stringent test than simply TOLF
+    // ...more stringent test than simply tolF
     test = 0.0;
     for (i = 0; i < m; i++) {
         if (fabs(F[i]) > test)
             test = fabs(F[i]);
     }
-    if (test < 0.01 * TOLF) {
+    if (test < 0.01 * tolF) {
         *check = 0;
         FREERETURN
     }
@@ -1708,14 +1587,14 @@ void tKinemat::KinematWave(double *c, double *y1,
         // LNSRCH returns new X and f; also calculates F at the new X ---
         // Take care of X1!
         lnsrch(m, X, fold, gradf, XR, X1, &f, stpmax, check,
-               F, c, y1, y2, y3, Reff, HLev, Qit, Hupp);
+               F, c, y1, y2, y3, Reff, HLev, Qup, Hupp);
 
         test = 0.0;
         for (i = 0; i < m; i++) {
             if (fabs(F[i]) > test)
                 test = fabs(F[i]);  // Pick the maximum value
         }
-        if (test < TOLF) { // TEST for convergence on function values
+        if (test < tolF) { // TEST for convergence on function values
             *check = 0;
             UpdateHsShifted(X1, HLev, Hupp, m); // Update HLev for t=(j+1)
 
@@ -1753,7 +1632,8 @@ void tKinemat::KinematWave(double *c, double *y1,
 }
 
 #undef MAXITS
-#undef TOLF
+#undef RTOLF
+#undef ATOLF
 #undef TOLMIN
 #undef TOLX
 #undef STPMX
@@ -1773,14 +1653,13 @@ void tKinemat::KinematWave(double *c, double *y1,
 void tKinemat::ComputeFunction(double *F, double *c, double *y1,
                                double *y2, double *y3,
                                double *Reff, double *X, double *HLev,
-                               double Qit, double Hupp, int NN) {
-    int i, N, M, M1;
+                               double Qup, double Hupp, int NN) {
+    int i, N, M;
     double *XFK2;
     double fk2 = 5. / 3.;
 
     N = NN;
     M = N - 1;
-    M1 = N - 2;
 
     XFK2 = new double[N];
     assert(XFK2 != 0);
@@ -1788,33 +1667,13 @@ void tKinemat::ComputeFunction(double *F, double *c, double *y1,
     for (i = 0; i < M; i++)
         XFK2[i] = pow(X[i], fk2); // levels in the power
 
-    // As long we use different indexation for levels (X, X1, XFK2),
-    // i.e. which starts from the 1st node (not zero-th) then the scheme
-    // is slightly different from given in the book. Indices for X-s are
-    // (j-1) instead of (j) as they are for HLev_s.
-    // Also, the equations were multiplied by a factor of 1/2.
-    // Qit is the discharge specified by the BND condition for time (t+1)
-    // by the water level Hupp in the node '0':
-    //          Qit = 1/2*alfa_0*b_0*(Hupp(t+1))^m
-    // '- HLev' is a vector of levels for time (t) at
-    //          previous time step for all 'n' nodes
-    // - 'X'    is a vector of water levels being computed for
-    //          time (t+1) <--- the ones we are looking for
-
-    for (i = 0; i < M; i++) { // HLev: levels for time (t), X: time (t+1)
-        if (i == 0) {
-            F[0] = 0.5 * c[2] * XFK2[1] - Qit + y3[0] * (Hupp - HLev[0]) +
-                   y2[0] * (X[0] - HLev[1]) +
-                   y1[0] * (X[1] - HLev[2]) - Reff[0];
-        } else if (i == M1) // Changed below....
-            F[m1] = 0.5 * c[M] * XFK2[M1] - 0.5 * c[M1] * XFK2[M1 - 1] +
-                    y3[M1] * (X[M1 - 1] - HLev[M1]) +
-                    y2[M1] * (X[M1] - HLev[M]) - Reff[M1];
-        else {
-            F[i] = 0.5 * c[i + 2] * XFK2[i + 1] - 0.5 * c[i] * XFK2[i - 1] +
-                   y3[i] * (X[i - 1] - HLev[i]) + y2[i] * (X[i] - HLev[i + 1]) +
-                   y1[i] * (X[i + 1] - HLev[i + 2]) - Reff[i];
-        }
+    // Implicit upwind finite volume for node j = i+1. X: levels at time (t+1),
+    // HLev: levels at time (t), Qup: inflow at node 0 for time (t+1).
+    //   F[i] = Q_j(X) - Q_(j-1)(X) + Y2[i]*(X[i] - HLev[i+1]) - Reff[i]
+    // Was Galerkin: 0.5*(Q_(j+1) - Q_(j-1)) + Y3*dH_(j-1) + Y2*dH_j + Y1*dH_(j+1) - Reff
+    for (i = 0; i < M; i++) {
+        double qin = (i == 0) ? Qup : c[i] * XFK2[i - 1];
+        F[i] = c[i + 1] * XFK2[i] - qin + y2[i] * (X[i] - HLev[i + 1]) - Reff[i];
     }
     delete[] XFK2;
     return;
@@ -1876,20 +1735,19 @@ void tKinemat::ComputeJacobian(double *aa, double *bb, double *cc,
                                double *y1, double *y2, double *y3,
                                double *c, double *X, int N) {
     int i;
-    double f1, f2;
-    double fk1 = 5. / 6.;
+    double dq;
+    double fk2 = 5. / 3.;
     double fk3 = 2. / 3.;
 
-    f1 = pow(X[0], fk3);
-    for (i = 0; i < N - 1; i++) {
-        f2 = pow(X[i + 1], fk3); // Here is where the index is DIFFERENT
-        bb[i] = y2[i];
-        cc[i] = fk1 * c[i + 2] * f2 + y1[i];
-        aa[i + 1] = -fk1 * c[i + 1] * f1 + y3[i + 1]; // Y3[i+1] is CORRECTION!
-        f1 = f2;
+    // Upwind Jacobian is lower bidiagonal: dF_i/dX_i on bb, dF_(i+1)/dX_i on aa, cc = 0
+    // Was Galerkin tridiagonal: cc[i] = 5/6*c[i+2]*X[i+1]^(2/3) + y1[i], aa[i+1] = -5/6*c[i+1]*X[i]^(2/3) + y3[i+1]
+    for (i = 0; i < N; i++) {
+        dq = fk2 * c[i + 1] * pow(X[i], fk3);
+        bb[i] = dq + y2[i];
+        cc[i] = 0.0;
+        if (i + 1 < N)
+            aa[i + 1] = -dq;
     }
-    // Here is where the index is DIFFERENT -v
-    bb[N - 1] = fk1 * c[N] * pow(X[N - 1], fk3) + y2[N - 1];
     return;
 }
 
@@ -2146,7 +2004,7 @@ void tKinemat::lnsrch(int N, double xold[], double fold,
                       double *f, double stpmax, int *check,
                       double *F, double *c,
                       double *y1, double *y2, double *y3, double *Reff,
-                      double *HLev, double Qit, double Hupp) {
+                      double *HLev, double Qup, double Hupp) {
     int i;
     double a, alam, alam2, alamin, b, disc, f2,
             rhs1, rhs2, slope, sum, temp, test, tmplam;
@@ -2185,11 +2043,11 @@ void tKinemat::lnsrch(int N, double xold[], double fold,
     for (;;) {          // Start of iteration loop...
         for (i = 0; i < N; i++) {
             x[i] = xold[i] + alam * p[i]; // <--- Updating X...
-            if (x[i] < 0.0)    // Can't have hegative numbers
-                x[i] = 1.0E-6;   // Bring it back close to '0'
+            if (x[i] < 0.0)    // Can't have negative depths; the upwind root is >= 0
+                x[i] = 0.0;      // Was 1.0E-6, which added water at nodes emptied by bed losses
         }
 
-        ComputeFunction(F, c, y1, y2, y3, Reff, x, HLev, Qit, Hupp, N + 1);
+        ComputeFunction(F, c, y1, y2, y3, Reff, x, HLev, Qup, Hupp, N + 1);
 
         *f = fmin(F, N); // compute minimization function 'f'
 
