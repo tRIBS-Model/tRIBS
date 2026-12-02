@@ -1998,8 +1998,9 @@ double tSnowPack::inShortWaveSn(tCNode *cNode) {
             Is += Ir;
         } else if ((shelterOption > 1) && (shelterOption < 4)) { //CHANGED IN 2008
             //remote
-            Ir = hillalbedo * Is * (0.5 * (1 + cos(slope)) - shelterFactorGlobal); //CHANGED IN 2008
-            landRefGlobal = 0.5 * (1 + cos(slope)) - shelterFactorGlobal;
+            // Terrain view is 1 - v; was 0.5*(1 + cos(slope)) - shelterFactorGlobal, negative for option 3
+            Ir = hillalbedo * Is * (1.0 - v);
+            landRefGlobal = 1.0 - v;
             Is += Ir;
 
         } else { //CHANGED IN 2008
@@ -2166,8 +2167,9 @@ double tSnowPack::inShortWaveCan() {
             Is += Ir;
         } else if ((shelterOption > 1) && (shelterOption < 4)) { //CHANGED IN 2008
             //remote
-            Ir = hillalbedo * Is * (0.5 * (1 + cos(slope)) - shelterFactorGlobal); //CHANGED IN 2008
-            landRefGlobal = 0.5 * (1 + cos(slope)) - shelterFactorGlobal;
+            // Terrain view is 1 - v; was 0.5*(1 + cos(slope)) - shelterFactorGlobal, negative for option 3
+            Ir = hillalbedo * Is * (1.0 - v);
+            landRefGlobal = 1.0 - v;
             Is += Ir;
 
         } else { //CHANGED IN 2008
