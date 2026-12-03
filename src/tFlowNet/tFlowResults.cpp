@@ -482,6 +482,9 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 		writeFlag = 1;
 
 		for (ii=0; ii < iimax; ii++) {
+			// Do not write bins that start at or after the end of the simulation
+			if ((double)ii*timer->getOutputInterval() >= timer->getEndTime() - 1.0e-6)
+				break;
 			timer->res_time_begin(ii+1, &it_hour, &it_min);
 			double time_hr = it_hour + it_min/60.0;
 
