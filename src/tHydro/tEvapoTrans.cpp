@@ -1897,8 +1897,9 @@ double tEvapoTrans::inShortWave(tCNode *cNode)
 		// SKY2008Snow from AJR2007
 		}
 		else if ((shelterOption > 1)&&(shelterOption < 4)) { //CHANGED IN 2008
-			Ir = coeffAl*Is*( 0.5*(1 + cos(slope)) - shelterFactorGlobal);
-			landRefGlobal = 0.5*(1 + cos(slope)) - shelterFactorGlobal;
+			// Terrain view is 1 - v; was 0.5*(1 + cos(slope)) - shelterFactorGlobal, negative for option 3
+			Ir = coeffAl*Is*(1.0 - v);
+			landRefGlobal = 1.0 - v;
 			Is += Ir;
 		}
 		else {
@@ -2085,196 +2086,18 @@ double tEvapoTrans::compSkyCover() {
 **
 ***************************************************************************/
 double tEvapoTrans::aboveHorizon(int IDinside) {
-  double yesOrNo;
-  int count(0);
-  int dummy(0);
-
-  for(count = 0; count < 16; count++ ) {
-
-    dummy = 0;
-    yesOrNo = 1.0;
-    
-    
-    if ( ((-count*22.5 + 180*sunaz/3.1416) < 12.25) || 
-		    ((-count*22.5 + 180*sunaz/3.1416) >= -12.25) ) {
-
-	 switch ( count ) {
-	    case 0:
-		    
-	      dummy++;
-	      if ( (ha0000)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-	      
-	      
-	    case 1:
-	      
-	      dummy++;
-	      if ( (ha0225)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 2:
-
-	      dummy++;
-	      if ( (ha0450)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 3:
-
-	      dummy++;
-	      if ( (ha0675)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 4:
-	      
-	      dummy++;
-	      if ( (ha0900)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 5:
-
-	      dummy++;
-	      if ( (ha1125)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 6:
-
-	      dummy++;
-	      if ( (ha1350)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 7:
-
-	      dummy++;
-	      if ( (ha1575)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 8:
-
-	      dummy++;
-	      if ( (ha1800)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 9:
-
-	      dummy++;
-	      if ( (ha2025)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 10:
-
-	      dummy++;
-	      if ( (ha2250)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 11:
-
-	      dummy++;
-	      if ( (ha2475)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 12:
-
-	      dummy++;
-	      if ( (ha2700)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 13:
-
-	      dummy++;
-	      if ( (ha2925)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 14:
-
-	      dummy++;
-	      if ( (ha3150)*(180/3.1416) < alphaD)
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-	      
-	    case 15:
-
-	      dummy++;
-	      if ( (ha3375)*(180/3.1416) < alphaD )
-		yesOrNo = 1.0;
-	      else
-	        yesOrNo = 0.0;
-	      break;
-
-
-	    default:
-	      cout << "\ncheck tempInd in aboveHorizon()" << endl;
-	 }//switch
-    }//if (sun at correct angle)
-	
-   
-    if (dummy)
-      break;
-
-  }//for
-
-  if (dummy == 0)
-    cout << "Did not find horizon angle azimuth" << endl;
-  
-  return yesOrNo;
-}  
+  // Compare the sun's altitude with the horizon angle in the 22.5-deg sector
+  // containing the sun's azimuth (sunaz, rad clockwise from North).
+  // Was a sector test (x < 12.25) || (x >= -12.25) that is always true, so ha0000 was always used.
+  const double pi = 4.0*atan(1.0);
+  const double horAng[16] = {ha0000, ha0225, ha0450, ha0675, ha0900, ha1125, ha1350, ha1575,
+                             ha1800, ha2025, ha2250, ha2475, ha2700, ha2925, ha3150, ha3375};
+  double azDeg = fmod(sunaz*180.0/pi, 360.0);
+  if (azDeg < 0.0)
+    azDeg += 360.0;
+  int sector = static_cast<int>(floor(azDeg/22.5 + 0.5)) % 16;
+  return (horAng[sector]*180.0/pi < alphaD) ? 1.0 : 0.0;
+}
 
 #define TOLF   1.0e-5
 /***************************************************************************

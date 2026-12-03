@@ -546,6 +546,15 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
         else //condtions include some combination of snowpack and snow in canopy, and snowing, rain on snow, or no precip
         {
 
+            //change mass (volume) quantities to correct units (kJ, m, C, s)
+            iceWE = iceWE * cmtonaught; // cm to m
+            liqWE = liqWE * cmtonaught; // cm to m
+            snWE = iceWE + liqWE; // m
+
+            // Set this node's albedo before computeSub() uses it; 'albedo' is shared across nodes. CJC2026
+            // Was: set only at the pack energy balance below, so canopy sublimation used the previous node's value.
+            albedo = agingAlbedo();
+
             // Implement interception schemes for snow, refactored WR 6/21/23
             if (Ioption && Intercept->IsThereCanopy(cNode)) { // && coeffV>0
                 callSnowIntercept(cNode, Intercept, count);
@@ -560,11 +569,6 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
             // while precip is a rate [mm/hr] that the mass updates below turn
             // back into a depth via *timeSteps/3600. CJC2026
             precip += snUnload * ctom / timeSteph; // cm/step -> mm/hr
-
-            //change mass (volume) quantities to correct units (kJ, m, C, s)
-            iceWE = iceWE * cmtonaught; // mm to m
-            liqWE = liqWE * cmtonaught; // mm to m
-            snWE = iceWE + liqWE; // mm to m
 
             // Here precip is being set by net precipitation which is set from callSnowIntercept
             // and represents throughfall + unloaded snow  from snow interception (so scaled by coeffV) and precipitation
@@ -1998,8 +2002,9 @@ double tSnowPack::inShortWaveSn(tCNode *cNode) {
             Is += Ir;
         } else if ((shelterOption > 1) && (shelterOption < 4)) { //CHANGED IN 2008
             //remote
-            Ir = hillalbedo * Is * (0.5 * (1 + cos(slope)) - shelterFactorGlobal); //CHANGED IN 2008
-            landRefGlobal = 0.5 * (1 + cos(slope)) - shelterFactorGlobal;
+            // Terrain view is 1 - v; was 0.5*(1 + cos(slope)) - shelterFactorGlobal, negative for option 3
+            Ir = hillalbedo * Is * (1.0 - v);
+            landRefGlobal = 1.0 - v;
             Is += Ir;
 
         } else { //CHANGED IN 2008
@@ -2166,8 +2171,9 @@ double tSnowPack::inShortWaveCan() {
             Is += Ir;
         } else if ((shelterOption > 1) && (shelterOption < 4)) { //CHANGED IN 2008
             //remote
-            Ir = hillalbedo * Is * (0.5 * (1 + cos(slope)) - shelterFactorGlobal); //CHANGED IN 2008
-            landRefGlobal = 0.5 * (1 + cos(slope)) - shelterFactorGlobal;
+            // Terrain view is 1 - v; was 0.5*(1 + cos(slope)) - shelterFactorGlobal, negative for option 3
+            Ir = hillalbedo * Is * (1.0 - v);
+            landRefGlobal = 1.0 - v;
             Is += Ir;
 
         } else { //CHANGED IN 2008

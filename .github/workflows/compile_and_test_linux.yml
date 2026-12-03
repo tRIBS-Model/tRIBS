@@ -18,7 +18,9 @@ jobs:
 
       # Install MPI Development Files
       - name: Install MPI Development Files
-        run: sudo apt-get install -y libopenmpi-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libopenmpi-dev
 
       # Set CMAKE_PREFIX_PATH
       #- name: Set CMAKE_PREFIX_PATH
