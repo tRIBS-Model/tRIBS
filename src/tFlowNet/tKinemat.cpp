@@ -1627,8 +1627,11 @@ void tKinemat::KinematWave(double *c, double *y1,
             FREERETURN
         }
     }
+    // MAXITS: keep the last iterate and free work arrays.
+    // Was: cerr << "MAXITS exceeded in newt"; return;  (levels left at time t, arrays leaked)
     cerr << "MAXITS exceeded in newt" << endl << flush;
-    return;
+    UpdateHsShifted(X1, HLev, Hupp, m);
+    FREERETURN
 }
 
 #undef MAXITS
