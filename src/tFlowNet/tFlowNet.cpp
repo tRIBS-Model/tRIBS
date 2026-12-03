@@ -433,6 +433,7 @@ void tFlowNet::SortNodesByNetOrder()
 		
 		// Scan for nodes with no tracers, and move to the bottom of the list
 		tListNode< tCNode > * nodeToMove;
+		tListNode< tCNode > * kept = nullptr;  // last node left in place, i.e. predecessor
 		nThisPass = 0;
 		done = TRUE;
 		
@@ -441,10 +442,11 @@ void tFlowNet::SortNodesByNetOrder()
 			if ( cn->NoMoreTracers() ) {  // If no tracers, move to bottom of list
 				nodeToMove = listIter.NodePtr();
 				cn = listIter.NextP();
-				nodeList->moveToActiveBack( nodeToMove );
+				nodeList->moveToActiveBack( nodeToMove, kept );
 				nThisPass++;
 			}
 			else {
+				kept = listIter.NodePtr();
 				cn = listIter.NextP();
 				done = FALSE;
 			}
@@ -2275,6 +2277,7 @@ void tFlowNet::SortStreamNodes()
 	// First, move all the downstream nodes to the end of list,
 	// following FIFO principle. Assign initial tracers: use "qs" 
 	// field, which contains garbage at this stage.
+	tListNode< tCNode > * kept = nullptr;  // last node left in place, i.e. predecessor
 	cn = listIter.FirstP();
 	for ( i=1; i <= nUnsortedNodes; i++ ) {
 		cn->ActivateSortTracer();  // <-- assign it to one
@@ -2284,43 +2287,51 @@ void tFlowNet::SortStreamNodes()
 			nStreams++;
 			nodeToMove = listIter.NodePtr();
 			cn = listIter.NextP();
-			nodeList->moveToActiveBack( nodeToMove );
+			nodeList->moveToActiveBack( nodeToMove, kept );
 		}
-		else
+		else {
+			kept = listIter.NodePtr();
 			cn = listIter.NextP();
+		}
 	}
 	
-	// Iterate: move tracers downstream and sort 
-	// until no nodes with tracers are left
+	// All stream nodes now sit contiguously at the end of the active list, in the
+	// order moved, right after the last hillslope node ('kept'). Scan only those:
+	// rescanning every hillslope node on each pass cost O(passes * N).
+	tListNode< tCNode > * lastHill = kept;
+	listIter.FirstP();
+	tListNode< tCNode > * ln;
+	int nUnsortedStreams = nStreams;
 	nPassed = 0;
 	do {
 		// --- Send tracers downstream ---
-		cn = listIter.FirstP();
-		for ( i=1; i <= nUnsortedNodes; i++ ) {
-			assert( cn!=0 );
-			if (cn->getBoundaryFlag() == kStream)
-				cn->MoveSortTracerDownstream();
-			cn = listIter.NextP();
+		ln = lastHill ? lastHill->getNextNC() : ( listIter.FirstP(), listIter.NodePtr() );
+		for ( i=1; i <= nUnsortedStreams; i++ ) {
+			cn = ln->getDataPtrNC();
+			assert( cn->getBoundaryFlag() == kStream );
+			cn->MoveSortTracerDownstream();
+			ln = ln->getNextNC();
 		}
-		
-		// Scan for any nodes that have no tracers, and move them 
-		// to the bottom of the list. This simply means that there 
-		// were no any nodes for which they would lie downstream! 
+
+		// Scan for any nodes that have no tracers, and move them
+		// to the bottom of the list. This simply means that there
+		// were no any nodes for which they would lie downstream!
 		nThisPass = 0;
-		cn = listIter.FirstP();
-		for ( i=1; i<=nUnsortedNodes; i++ ) {
-			if (cn->getBoundaryFlag() == kStream && cn->NoMoreTracers() ) {
-				// --- If no tracers, move to bottom of list ---
-				nodeToMove = listIter.NodePtr();
-				cn = listIter.NextP();
-				nodeList->moveToActiveBack( nodeToMove );
+		kept = lastHill;
+		ln = lastHill ? lastHill->getNextNC() : ( listIter.FirstP(), listIter.NodePtr() );
+		for ( i=1; i <= nUnsortedStreams; i++ ) {
+			cn = ln->getDataPtrNC();
+			nodeToMove = ln;
+			ln = ln->getNextNC();
+			if ( cn->NoMoreTracers() ) {
+				nodeList->moveToActiveBack( nodeToMove, kept );
 				nThisPass++;
 			}
-			else 
-				cn = listIter.NextP();
+			else
+				kept = nodeToMove;
 		}
 		nPassed += nThisPass;
-		nUnsortedNodes -= nThisPass;
+		nUnsortedStreams -= nThisPass;
 	} while ( nPassed < nStreams );
 	
 	// Changed to make all IDs consistent
