@@ -485,73 +485,76 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 			// Do not write bins that start at or after the end of the simulation
 			if ((double)ii*timer->getOutputInterval() >= timer->getEndTime() - 1.0e-6)
 				break;
+			// Bins hold sum(value*dt/OPINTRVL); rescale a partial last bin to its own length
+			double binLen = timer->getEndTime() - (double)ii*timer->getOutputInterval();
+			double f = (binLen < timer->getOutputInterval() - 1.0e-6) ? timer->getOutputInterval()/binLen : 1.0;
 			timer->res_time_begin(ii+1, &it_hour, &it_min);
 			double time_hr = it_hour + it_min/60.0;
 
 #ifdef PARALLEL_TRIBS
 			ifile << time_hr                      << ","  // 1  Time_hr
-			      << pPhydro[ii]+pMhydro[ii]      << ","  // 2  Srf_m3_s
-			      << pCrr[ii]                     << ","  // 3  MAP_mm_hr
+			      << (pPhydro[ii]+pMhydro[ii])*f  << ","  // 2  Srf_m3_s
+			      << pCrr[ii]*f                   << ","  // 3  MAP_mm_hr
 			      << pMax[ii]                     << ","  // 4  RainMax_mm_hr
 			      << pMin[ii]                     << ","  // 5  RainMin_mm_hr
-			      << pMsm[ii]                     << ","  // 6  MSM100_[]
-			      << pMsmRt[ii]                   << ","  // 7  MSMRt_[]
-			      << pMsmU[ii]                    << ","  // 8  MSMU_[]
-			      << pMgw[ii]                     << ","  // 9  MDGW_mm
-			      << pMet[ii]                     << ","  // 10 MET_mm
-			      << pSat[ii]                     << ","  // 11 SatPercent_[]
-			      << pFrac[ii]                    << ","  // 12 RainPercent_[]
-			      << pSwe[ii]                     << ","  // 13 AvSWE_cm
-			      << pMelt[ii]                    << ","  // 14 AvMelt_cm
-			      << pSnSub[ii]                   << ","  // 15 AvSnSub_cm
-			      << pSnEvap[ii]                  << ","  // 16 AvSnEvap_cm
-			      << pStC[ii]                     << ","  // 17 AvSTC_C
-			      << pDUint[ii]                   << ","  // 18 AvDUInt_kJ_m2
-			      << pSlhf[ii]                    << ","  // 19 AvSLHF_kJ_m2
-			      << pSshf[ii]                    << ","  // 20 AvSSHF_kJ_m2
-			      << pSphf[ii]                    << ","  // 21 AvSPHF_kJ_m2
-			      << pSghf[ii]                    << ","  // 22 AvSGHF_kJ_m2
-			      << pSrli[ii]                    << ","  // 23 AvSRLI_kJ_m2
-			      << pSrlo[ii]                    << ","  // 24 AvSRLO_kJ_m2
-			      << pSrsi[ii]                    << ","  // 25 AvSRSI_kJ_m2
-			      << pIntsn[ii]                   << ","  // 26 AvInSn_cm
-			      << pIntsub[ii]                  << ","  // 27 AvInSu_cm
-			      << pIntunl[ii]                  << ","  // 28 AvInUn_cm
-			      << pSca[ii]                     << ","  // 29 SCA_[]
+			      << pMsm[ii]*f                   << ","  // 6  MSM100_[]
+			      << pMsmRt[ii]*f                 << ","  // 7  MSMRt_[]
+			      << pMsmU[ii]*f                  << ","  // 8  MSMU_[]
+			      << pMgw[ii]*f                   << ","  // 9  MDGW_mm
+			      << pMet[ii]*f                   << ","  // 10 MET_mm
+			      << pSat[ii]*f                   << ","  // 11 SatPercent_[]
+			      << pFrac[ii]*f                  << ","  // 12 RainPercent_[]
+			      << pSwe[ii]*f                   << ","  // 13 AvSWE_cm
+			      << pMelt[ii]*f                  << ","  // 14 AvMelt_cm
+			      << pSnSub[ii]*f                 << ","  // 15 AvSnSub_cm
+			      << pSnEvap[ii]*f                << ","  // 16 AvSnEvap_cm
+			      << pStC[ii]*f                   << ","  // 17 AvSTC_C
+			      << pDUint[ii]*f                 << ","  // 18 AvDUInt_kJ_m2
+			      << pSlhf[ii]*f                  << ","  // 19 AvSLHF_kJ_m2
+			      << pSshf[ii]*f                  << ","  // 20 AvSSHF_kJ_m2
+			      << pSphf[ii]*f                  << ","  // 21 AvSPHF_kJ_m2
+			      << pSghf[ii]*f                  << ","  // 22 AvSGHF_kJ_m2
+			      << pSrli[ii]*f                  << ","  // 23 AvSRLI_kJ_m2
+			      << pSrlo[ii]*f                  << ","  // 24 AvSRLO_kJ_m2
+			      << pSrsi[ii]*f                  << ","  // 25 AvSRSI_kJ_m2
+			      << pIntsn[ii]*f                 << ","  // 26 AvInSn_cm
+			      << pIntsub[ii]*f                << ","  // 27 AvInSu_cm
+			      << pIntunl[ii]*f                << ","  // 28 AvInUn_cm
+			      << pSca[ii]*f                   << ","  // 29 SCA_[]
 			      << pPerc[ii]                    << ","  // 30 ChannelPerc_m3
-			      << pQunsat[ii]                  << "\n"; // 31 Qunsat_mm_hr
+			      << pQunsat[ii]*f                << "\n"; // 31 Qunsat_mm_hr
 #else
 			ifile << time_hr                      << ","  // 1  Time_hr
-			      << phydro[ii]+mhydro[ii]        << ","  // 2  Srf_m3_s
-			      << crr[ii]                      << ","  // 3  MAP_mm_hr
+			      << (phydro[ii]+mhydro[ii])*f    << ","  // 2  Srf_m3_s
+			      << crr[ii]*f                    << ","  // 3  MAP_mm_hr
 			      << max[ii]                      << ","  // 4  RainMax_mm_hr
 			      << min[ii]                      << ","  // 5  RainMin_mm_hr
-			      << msm[ii]                      << ","  // 6  MSM100_[]
-			      << msmRt[ii]                    << ","  // 7  MSMRt_[]
-			      << msmU[ii]                     << ","  // 8  MSMU_[]
-			      << mgw[ii]                      << ","  // 9  MDGW_mm
-			      << met[ii]                      << ","  // 10 MET_mm
-			      << sat[ii]                      << ","  // 11 SatPercent_[]
-			      << frac[ii]                     << ","  // 12 RainPercent_[]
-			      << swe[ii]                      << ","  // 13 AvSWE_cm
-			      << melt[ii]                     << ","  // 14 AvMelt_cm
-			      << snsub[ii]                    << ","  // 15 AvSnSub_cm
-			      << snevap[ii]                   << ","  // 16 AvSnEvap_cm
-			      << stC[ii]                      << ","  // 17 AvSTC_C
-			      << DUint[ii]                    << ","  // 18 AvDUInt_kJ_m2
-			      << slhf[ii]                     << ","  // 19 AvSLHF_kJ_m2
-			      << sshf[ii]                     << ","  // 20 AvSSHF_kJ_m2
-			      << sphf[ii]                     << ","  // 21 AvSPHF_kJ_m2
-			      << sghf[ii]                     << ","  // 22 AvSGHF_kJ_m2
-			      << srli[ii]                     << ","  // 23 AvSRLI_kJ_m2
-			      << srlo[ii]                     << ","  // 24 AvSRLO_kJ_m2
-			      << srsi[ii]                     << ","  // 25 AvSRSI_kJ_m2
-			      << intsn[ii]                    << ","  // 26 AvInSn_cm
-			      << intsub[ii]                   << ","  // 27 AvInSu_cm
-			      << intunl[ii]                   << ","  // 28 AvInUn_cm
-			      << sca[ii]                      << ","  // 29 SCA_[]
+			      << msm[ii]*f                    << ","  // 6  MSM100_[]
+			      << msmRt[ii]*f                  << ","  // 7  MSMRt_[]
+			      << msmU[ii]*f                   << ","  // 8  MSMU_[]
+			      << mgw[ii]*f                    << ","  // 9  MDGW_mm
+			      << met[ii]*f                    << ","  // 10 MET_mm
+			      << sat[ii]*f                    << ","  // 11 SatPercent_[]
+			      << frac[ii]*f                   << ","  // 12 RainPercent_[]
+			      << swe[ii]*f                    << ","  // 13 AvSWE_cm
+			      << melt[ii]*f                   << ","  // 14 AvMelt_cm
+			      << snsub[ii]*f                  << ","  // 15 AvSnSub_cm
+			      << snevap[ii]*f                 << ","  // 16 AvSnEvap_cm
+			      << stC[ii]*f                    << ","  // 17 AvSTC_C
+			      << DUint[ii]*f                  << ","  // 18 AvDUInt_kJ_m2
+			      << slhf[ii]*f                   << ","  // 19 AvSLHF_kJ_m2
+			      << sshf[ii]*f                   << ","  // 20 AvSSHF_kJ_m2
+			      << sphf[ii]*f                   << ","  // 21 AvSPHF_kJ_m2
+			      << sghf[ii]*f                   << ","  // 22 AvSGHF_kJ_m2
+			      << srli[ii]*f                   << ","  // 23 AvSRLI_kJ_m2
+			      << srlo[ii]*f                   << ","  // 24 AvSRLO_kJ_m2
+			      << srsi[ii]*f                   << ","  // 25 AvSRSI_kJ_m2
+			      << intsn[ii]*f                  << ","  // 26 AvInSn_cm
+			      << intsub[ii]*f                 << ","  // 27 AvInSu_cm
+			      << intunl[ii]*f                 << ","  // 28 AvInUn_cm
+			      << sca[ii]*f                    << ","  // 29 SCA_[]
 			      << Perc[ii]                     << ","  // 30 ChannelPerc_m3
-			      << qunsat[ii ]                   << "\n"; // 31 Qunsat_mm_hr
+			      << qunsat[ii]*f                 << "\n"; // 31 Qunsat_mm_hr
 #endif
 		}
 
