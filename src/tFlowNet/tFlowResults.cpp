@@ -483,13 +483,14 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 
 		for (ii=0; ii < iimax; ii++) {
 			// Do not write bins that start at or after the end of the simulation
-			if ((double)ii*timer->getOutputInterval() >= timer->getEndTime() - 1.0e-6)
+			double binLen = binLength(ii);
+			if (binLen == 0.0)
 				break;
 			// Bins hold sum(value*dt/OPINTRVL); rescale a partial last bin to its own length
-			double binLen = timer->getEndTime() - (double)ii*timer->getOutputInterval();
-			double f = (binLen < timer->getOutputInterval() - 1.0e-6) ? timer->getOutputInterval()/binLen : 1.0;
+			double f = timer->getOutputInterval()/binLen;
+			// Stamp a partial last bin at the run end (was it_hour + it_min/60.0)
 			timer->res_time_begin(ii+1, &it_hour, &it_min);
-			double time_hr = it_hour + it_min/60.0;
+			double time_hr = it_hour + it_min/60.0 - (timer->getOutputInterval() - binLen);
 
 #ifdef PARALLEL_TRIBS
 			ifile << time_hr                      << ","  // 1  Time_hr
@@ -606,6 +607,24 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 }
 
 /***************************************************************************
+**
+**  tFlowResults: binLength(int ii)
+**
+**  Hours of output bin ii that fall within the run: OPINTRVL for a full
+**  bin, less for a partial last bin, 0 for a bin starting at or after
+**  the end of the run
+**
+***************************************************************************/
+double tFlowResults::binLength(int ii)
+{
+	double dres = timer->getOutputInterval();
+	double len  = timer->getEndTime() - (double)ii*dres;
+	if (len <= 1.0e-6)
+		return 0.0;
+	return (len < dres - 1.0e-6) ? len : dres;
+}
+
+/***************************************************************************
 ** 
 **  tFlowResults: write_Runoff_Types(char *filename, char *identification)
 **
@@ -660,12 +679,17 @@ void tFlowResults::write_Runoff_Types(char *filename, char *)
 
 	// Current Hydrographs
 	for (ii=0; ii<iimax; ii++) {
+		// Same end-of-run handling as write_inter_hyd
+		double binLen = binLength(ii);
+		if (binLen == 0.0)
+			break;
+		double f = timer->getOutputInterval()/binLen;
 		timer->res_time_begin(ii+1, &it_hour, &it_min);
-		ifile << it_hour + it_min/60.0 << ","  // 1 Time_hr
-		      << HsrfRout[ii]          << ","  // 2 Hsrf_m3_s
-		      << SbsrfRout[ii]         << ","  // 3 Sbsrf_m3_s
-		      << PsrfRout[ii]          << ","  // 4 Psrf_m3_s
-		      << SatsrfRout[ii]        << "\n"; // 5 Satsrf_m3_s
+		ifile << it_hour + it_min/60.0 - (timer->getOutputInterval() - binLen) << ","  // 1 Time_hr
+		      << HsrfRout[ii]*f        << ","  // 2 Hsrf_m3_s
+		      << SbsrfRout[ii]*f       << ","  // 3 Sbsrf_m3_s
+		      << PsrfRout[ii]*f        << ","  // 4 Psrf_m3_s
+		      << SatsrfRout[ii]*f      << "\n"; // 5 Satsrf_m3_s
 	}
 	Cout<<"Creating Runoff Type Output: '"<<filename<<"'"<<endl;
 
