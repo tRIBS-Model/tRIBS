@@ -76,6 +76,7 @@ class tEvapoTrans
   void setToNode(tCNode *);
   void betaFunc(tCNode *);
   void betaFuncT(tCNode *);
+  void setSoilLECap(tCNode *);
   void ComputeETComponents(tIntercept *, tCNode *, int, int);
   void DeriveAspect();
   void FunctionAndDerivative(tCNode *, double, double &, double &,  double);
@@ -178,6 +179,7 @@ class tEvapoTrans
   double RadDirObs{}, RadDifObs{};
   // CJC2025: New parameters
   double coeffSE{}, coeffST{};
+  double soilLECap{1.0E+30}; // Max soil-column latent heat [W m^-2] the column can supply
   // JB2025 @ ASU: optional monthly scaling of the minimum stomatal resistance.
   // Defaults to 1.0 for every month (identity) unless an RSPARAMFILE is given.
   double rsMonthlyFactor[12]{1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0};

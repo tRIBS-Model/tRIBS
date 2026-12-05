@@ -506,6 +506,7 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
             // level of the system: i.e. snowpack, canopy, or snowing. —refactored by WR 6/21/23
 
             //Calculate the Potential and Actual Evaporation
+            setSoilLECap(cNode);
             if (evapotransOption == 1) {
                 EvapPenmanMonteith(cNode); // SKY2008Snow
             } else if (evapotransOption == 2) {
@@ -935,6 +936,7 @@ void tSnowPack::callSnowIntercept(tCNode *node, tIntercept *interceptModel, int 
         I = Iold = Lm = Qcs = 0.0;
 
         //Calculate the Potential and Actual Evaporation
+        soilLECap = 1.0E+30; // ground fluxes are discarded below, only potEvap is used
         if (evapotransOption == 1) {
             EvapPenmanMonteith(node); // call to get EvapPot, but energy balance for soil es
         } else if (evapotransOption == 2) {
