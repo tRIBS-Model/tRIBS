@@ -685,11 +685,8 @@ void tKinemat::RunRoutingModel(int it, int *check, double timeStep) {
         else
             KinematWave(C, Y1, Y2, Y3, reis, his, Qin, H0, check);
 
-        // Clamp computed water depths to zero. Transmission losses can drive depths
-        // slightly negative during low-flow conditions. Negative depths cause pow(h, 5/3) to produce NaN.
-        // This "post-solve clamp" is a practical approach. The alternative would be bounding
-        // res[i] more tightly before solving so depths never go below zero but we would have
-        // to know the available water volume per link in advance i.e. its circular.
+        // Safety net only: the loss cap and the lnsrch floor keep depths >= 0, but a
+        // negative depth would make pow(h, 5/3) NaN downstream.
         for (int i = 0; i < n; i++)
             if (his[i] < 0.0) his[i] = 0.0;
 
@@ -1437,11 +1434,10 @@ void tKinemat::SolveForTwoNodeReach(double *Cd, double *Y1d,
     c2 = Y2d[0];
     c3 = -c2 * HLev[1] - Qup - Reff[0];
 
-    // If c3 is somehow turns out to be positive, just keep the
-    // level from the preceding time step. c3 _must_ be negative
-    // for the equation to have positive roots
-    if (c3 > 0.0)
-        XX = HLev[1];
+    // c3 >= 0 only when losses take all of the node's water (up to roundoff): node is dry.
+    // Was: if (c3 > 0.0) XX = HLev[1];  (kept water the loss had already booked)
+    if (c3 >= 0.0)
+        XX = 0.0;
     else
         XX = rtsafe(polynomialH, c1, c2, c3, 0., 40., 1.0E-6, H0d);
 
