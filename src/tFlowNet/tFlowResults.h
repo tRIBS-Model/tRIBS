@@ -118,6 +118,7 @@ public:
   void  free_results();
   void  write_inter_hyd(char *, char *);
   void  write_Runoff_Types(char *, char *);
+  double binLength(int);                       // Hours of output bin within the run
   void  whenTimeIsOver( double );
   void  store_volume(double, double);          
   void  store_volume_Type(double, double, int); 

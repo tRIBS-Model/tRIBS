@@ -94,7 +94,8 @@ public:
   int removePrev( NodeType &value, tListNode< NodeType > * );
   void moveToBack( tListNode< NodeType > * );
   void moveToFront( tListNode< NodeType > * );
-  void moveToActiveBack( tListNode< NodeType > * );
+  // 'hint': node currently preceding the moved one, if the caller knows it (O(1) instead of O(N))
+  void moveToActiveBack( tListNode< NodeType > *, tListNode< NodeType > * hint = nullptr );
   void moveToBoundFront( tListNode< NodeType > * );
   void moveToBack( NodeType * );
   void insertAtFront( const NodeType & );
@@ -628,14 +629,14 @@ moveToFront( tListNode< NodeType > * mvnode )
 
 template< class NodeType >
 void tMeshList< NodeType >::
-moveToActiveBack( tListNode< NodeType > * mvnode )
+moveToActiveBack( tListNode< NodeType > * mvnode, tListNode< NodeType > * hint )
 {
     tListNode< NodeType > * prev;
     if( mvnode != lastactive ){
         // Detach mvnode from its position on the list
         if( mvnode == this->first ) this->first = this->first->next;
         else{
-            prev = this->first;
+            prev = ( hint && hint->next == mvnode ) ? hint : this->first;
             while( prev->next != mvnode ) prev = prev->next;
             prev->next = mvnode->next;
         }
