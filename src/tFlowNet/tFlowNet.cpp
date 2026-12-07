@@ -433,6 +433,7 @@ void tFlowNet::SortNodesByNetOrder()
 		
 		// Scan for nodes with no tracers, and move to the bottom of the list
 		tListNode< tCNode > * nodeToMove;
+		tListNode< tCNode > * kept = nullptr;  // last node left in place, i.e. predecessor
 		nThisPass = 0;
 		done = TRUE;
 		
@@ -441,10 +442,11 @@ void tFlowNet::SortNodesByNetOrder()
 			if ( cn->NoMoreTracers() ) {  // If no tracers, move to bottom of list
 				nodeToMove = listIter.NodePtr();
 				cn = listIter.NextP();
-				nodeList->moveToActiveBack( nodeToMove );
+				nodeList->moveToActiveBack( nodeToMove, kept );
 				nThisPass++;
 			}
 			else {
+				kept = listIter.NodePtr();
 				cn = listIter.NextP();
 				done = FALSE;
 			}
@@ -639,6 +641,20 @@ void tFlowNet::SurfaceFlow()
 	int    satInit  = timer->getResStep(-0.01 * dcalc);
 	int    satEnd   = timer->getResStep(-0.99 * dcalc);
 
+	// Running totals of the basin averages, held in a local array during the
+	// node loop. Same additions in the same order as store_saturation(), which
+	// was called about 23 times per node per step. Index = its flag (23 unused).
+	const bool inBin = (satInit == satEnd);
+	double *bins[25] = { res->msm, res->msmRt, res->msmU, res->sat, res->mgw, res->met, res->swe, res->melt, res->stC, res->DUint, res->slhf, res->sshf, res->sghf, res->sphf, res->srli, res->srlo, res->srsi, res->intsn, res->intsub, res->intunl, res->sca, res->snsub, res->snevap, nullptr, res->qunsat };
+	double tot[25] = {0.0};
+	if (inBin)
+		for (int k = 0; k < 25; k++)
+			if (bins[k]) tot[k] = bins[k][satInit];
+	auto acc = [&tot, satRatio](int k, double value) {
+		double scaled = value * satRatio;
+		tot[k] += scaled;
+	};
+
 	// Runoff Storage in tFlowResults (zero travel time: accumulate in current bin)
 	for ( cn=nodIter.FirstP(); nodIter.IsActive(); cn=nodIter.NextP() ) {
 
@@ -682,39 +698,43 @@ void tFlowNet::SurfaceFlow()
 			res->store_maxminrain(satInit, satRatio, cn->getRain(), 0);
 			if (cn->getRain() > 0.0)
 				res->store_maxminrain(satInit, satRatio, AreaF, 1);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSoilMoistureSC(), 0);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getRootMoistureSC(), 1);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSoilMoistureUNSC(), 2);
+			acc(0, AreaF*cn->getSoilMoistureSC());
+			acc(1, AreaF*cn->getRootMoistureSC());
+			acc(2, AreaF*cn->getSoilMoistureUNSC());
 			if (cn->getSoilMoistureSC() >= 1)
-				res->store_saturation(satInit, satRatio, AreaF, 3);
-			res->store_saturation(satInit, satRatio, AreaF*nwt_vertical, 4);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getEvapoTrans(), 5);
+				acc(3, AreaF);
+			acc(4, AreaF*nwt_vertical);
+			acc(5, AreaF*cn->getEvapoTrans());
 
 			// SKY2008Snow from AJR2007
-			res->store_saturation(satInit, satRatio, AreaF*(cn->getIceWE() + cn->getLiqWE()), 6);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getLiqRouted(), 7);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnTempC(), 8);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getDU(), 9);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnLHF(), 10);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnSHF(), 11);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnGHF(), 12);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnPHF(), 13);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnRLin(), 14);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnRLout(), 15);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnRSin(), 16);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getIntSWE(), 17);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getIntSub(), 18);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getIntSnUnload(), 19);
+			acc(6, AreaF*(cn->getIceWE() + cn->getLiqWE()));
+			acc(7, AreaF*cn->getLiqRouted());
+			acc(8, AreaF*cn->getSnTempC());
+			acc(9, AreaF*cn->getDU());
+			acc(10, AreaF*cn->getSnLHF());
+			acc(11, AreaF*cn->getSnSHF());
+			acc(12, AreaF*cn->getSnGHF());
+			acc(13, AreaF*cn->getSnPHF());
+			acc(14, AreaF*cn->getSnRLin());
+			acc(15, AreaF*cn->getSnRLout());
+			acc(16, AreaF*cn->getSnRSin());
+			acc(17, AreaF*cn->getIntSWE());
+			acc(18, AreaF*cn->getIntSub());
+			acc(19, AreaF*cn->getIntSnUnload());
 			val = ((cn->getIceWE() + cn->getLiqWE()) > 0.0) ? 1.0 : 0.0;
-			res->store_saturation(satInit, satRatio, AreaF*val, 20);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnSub(), 21);
-			res->store_saturation(satInit, satRatio, AreaF*cn->getSnEvap(), 22);
-			res->store_saturation(satInit, satRatio, AreaF*(cn->getQpout() - cn->getQpin()) * 1.E-6 / cn->getVArea(), 24);
+			acc(20, AreaF*val);
+			acc(21, AreaF*cn->getSnSub());
+			acc(22, AreaF*cn->getSnEvap());
+			acc(24, AreaF*(cn->getQpout() - cn->getQpin()) * 1.E-6 / cn->getVArea());
 			if (percolationOption != 0)
 				res->store_saturation(satInit, satRatio, cn->getChannelPerc(), 23);
 		}
 
 	}
+
+	if (inBin)
+		for (int k = 0; k < 25; k++)
+			if (bins[k]) bins[k][satInit] = tot[k];
 	return;
 }
 
@@ -2275,6 +2295,7 @@ void tFlowNet::SortStreamNodes()
 	// First, move all the downstream nodes to the end of list,
 	// following FIFO principle. Assign initial tracers: use "qs" 
 	// field, which contains garbage at this stage.
+	tListNode< tCNode > * kept = nullptr;  // last node left in place, i.e. predecessor
 	cn = listIter.FirstP();
 	for ( i=1; i <= nUnsortedNodes; i++ ) {
 		cn->ActivateSortTracer();  // <-- assign it to one
@@ -2284,43 +2305,51 @@ void tFlowNet::SortStreamNodes()
 			nStreams++;
 			nodeToMove = listIter.NodePtr();
 			cn = listIter.NextP();
-			nodeList->moveToActiveBack( nodeToMove );
+			nodeList->moveToActiveBack( nodeToMove, kept );
 		}
-		else
+		else {
+			kept = listIter.NodePtr();
 			cn = listIter.NextP();
+		}
 	}
 	
-	// Iterate: move tracers downstream and sort 
-	// until no nodes with tracers are left
+	// All stream nodes now sit contiguously at the end of the active list, in the
+	// order moved, right after the last hillslope node ('kept'). Scan only those:
+	// rescanning every hillslope node on each pass cost O(passes * N).
+	tListNode< tCNode > * lastHill = kept;
+	listIter.FirstP();
+	tListNode< tCNode > * ln;
+	int nUnsortedStreams = nStreams;
 	nPassed = 0;
 	do {
 		// --- Send tracers downstream ---
-		cn = listIter.FirstP();
-		for ( i=1; i <= nUnsortedNodes; i++ ) {
-			assert( cn!=0 );
-			if (cn->getBoundaryFlag() == kStream)
-				cn->MoveSortTracerDownstream();
-			cn = listIter.NextP();
+		ln = lastHill ? lastHill->getNextNC() : ( listIter.FirstP(), listIter.NodePtr() );
+		for ( i=1; i <= nUnsortedStreams; i++ ) {
+			cn = ln->getDataPtrNC();
+			assert( cn->getBoundaryFlag() == kStream );
+			cn->MoveSortTracerDownstream();
+			ln = ln->getNextNC();
 		}
-		
-		// Scan for any nodes that have no tracers, and move them 
-		// to the bottom of the list. This simply means that there 
-		// were no any nodes for which they would lie downstream! 
+
+		// Scan for any nodes that have no tracers, and move them
+		// to the bottom of the list. This simply means that there
+		// were no any nodes for which they would lie downstream!
 		nThisPass = 0;
-		cn = listIter.FirstP();
-		for ( i=1; i<=nUnsortedNodes; i++ ) {
-			if (cn->getBoundaryFlag() == kStream && cn->NoMoreTracers() ) {
-				// --- If no tracers, move to bottom of list ---
-				nodeToMove = listIter.NodePtr();
-				cn = listIter.NextP();
-				nodeList->moveToActiveBack( nodeToMove );
+		kept = lastHill;
+		ln = lastHill ? lastHill->getNextNC() : ( listIter.FirstP(), listIter.NodePtr() );
+		for ( i=1; i <= nUnsortedStreams; i++ ) {
+			cn = ln->getDataPtrNC();
+			nodeToMove = ln;
+			ln = ln->getNextNC();
+			if ( cn->NoMoreTracers() ) {
+				nodeList->moveToActiveBack( nodeToMove, kept );
 				nThisPass++;
 			}
-			else 
-				cn = listIter.NextP();
+			else
+				kept = nodeToMove;
 		}
 		nPassed += nThisPass;
-		nUnsortedNodes -= nThisPass;
+		nUnsortedStreams -= nThisPass;
 	} while ( nPassed < nStreams );
 	
 	// Changed to make all IDs consistent
