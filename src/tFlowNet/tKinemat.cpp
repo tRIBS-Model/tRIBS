@@ -788,7 +788,8 @@ void tKinemat::RunHydrologicRouting() {
                                          cn->getStreamNode()->getContrArea());
 
                 // Update travel time if (flowexp >= 0)
-                cn->setTTime(cn->getHillPath() / hillvel / 3600.);
+                // Cap keeps the int step index from overflowing
+                cn->setTTime(std::min(cn->getHillPath() / hillvel / 3600., 1.0e6));
                 ttime = cn->getTTime(); //travel time for a current node, HOURS
 
                 // Compute the corresponding # of time step for runoff shows up
@@ -919,21 +920,15 @@ void tKinemat::RunHydrologicRouting() {
 **
 *****************************************************************************/
 void tKinemat::setTravelVelocityKin(double curr_discharge, double CArea) {
-    // If the discharge is zero, set velocity to some value
-    if (!curr_discharge) {
-
-        if (!baseflow && flowexp) {
-            cout << "\n\n\tWARNING!!! Baseflow is zero and thus the lower "
-                 << "limit of stream velocity is undefined --> Set to 0.1" << endl;
-            baseflow = 0.1;
-        }
-        // Assume linear scaling of baseflow value with the contributing area
-        flowout = baseflow * CArea / OutletNode->getContrArea();
+    if (!baseflow && flowexp) {
+        cout << "\n\n\tWARNING!!! HILLVELMINFLOW is zero and thus the lower "
+             << "limit of hillslope velocity is undefined --> Set to 0.1" << endl;
+        baseflow = 0.1;
     }
-        // If discharge in stream is non-zero, use its
-        // value to compute the hillslope velocity
-    else
-        flowout = curr_discharge;
+    // HILLVELMINFLOW (scaled linearly by contributing area) is a floor on discharge, so
+    // velocity never drops below kincoef*(baseflow/A_outlet)^flowexp.
+    // Was: flowout = (curr_discharge == 0) ? baseflow*CArea/A_outlet : curr_discharge
+    flowout = std::max(curr_discharge, baseflow * CArea / OutletNode->getContrArea());
 
     hillvel = kincoef * pow(flowout / CArea, flowexp);
 
