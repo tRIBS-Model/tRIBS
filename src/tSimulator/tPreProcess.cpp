@@ -113,7 +113,10 @@ void tPreProcess::CheckInputFile(tInputFile &infile)
 	//IterReadItem(infile, tempVariable,"RAINSEARCH");
 	if (!partitionOnly)
 		IterReadItem(infile, tempVariable, "TLINKE");
-	IterReadItem(infile, tempVariable,"BASEFLOW");       //Flow parameters
+	if (!infile.IsItemIn("HILLVELMINFLOW") && infile.IsItemIn("BASEFLOW"))
+		IterReadItem(infile, tempVariable,"BASEFLOW");       // pre-6.1.0 name of HILLVELMINFLOW
+	else
+		IterReadItem(infile, tempVariable,"HILLVELMINFLOW"); //Flow parameters
 	IterReadItem(infile, tempVariable,"KINEMVELCOEF");
 	IterReadItem(infile, tempVariable,"FLOWEXP");
 	IterReadItem(infile, tempVariable,"CHANNELROUGHNESS");

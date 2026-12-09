@@ -633,6 +633,9 @@ public:
   void   readRestart(istream&);
   void   readRestartBody(istream&);
   static void skipRestartBody(istream&);
+  // Routing-queue step numbers are absolute in the run that wrote the file;
+  // subtracted on read so they count from the resumed clock.
+  static int restartStepOffset;
   void   printVariables();
 
   int    satOccur;              // Surface saturation occurence 

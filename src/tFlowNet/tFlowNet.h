@@ -129,7 +129,7 @@ protected:
   int flowboxes; 	        // Size of current discharge array
   double hillvel;   	        // Hillslope velocity, [m/sec]
   double flowexp;   	        // Power in velocity-discharge relationship
-  double baseflow;  	        // Baseflow: leftover from event-based
+  double baseflow;  	        // HILLVELMINFLOW (was BASEFLOW): outlet discharge setting the hillslope velocity floor, [m^3/sec]
   double dOtp;      	        // Time interval in hydrograph output, [hour]
   double timespan;  	        // Total runtime during simulation, [hour]
   double flowout;   	        // Discharge at the outlet, [m^3/sec]

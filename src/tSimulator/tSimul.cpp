@@ -809,6 +809,8 @@ void Simulator::readRestart(tInputFile &InFl)
 
   // Each rank reads the full outlet block and node block, applying only the
   // records whose nodeIDs belong to this rank.
+  tCNode::restartStepOffset = timer->getStepForSpecifiedDT(fileCt, timer->getTimeStep())
+      - timer->getStepForSpecifiedDT(timer->getCurrentTime(), timer->getTimeStep());
   restart->readRestartGlobal(rStr, totalOut, totalN);
 
   rStr.close();
