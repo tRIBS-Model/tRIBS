@@ -1599,26 +1599,19 @@ double tSnowPack::snowFracCalc() {
 //------------------------------------------------------------------------------
 
 double tSnowPack::precipitationHFCalc() {
-    double phf = 0;
-    double frac;
+    // Use precip reaching the pack, was gross rain + canopy unload. CJC2026
+    snPrec = snowFracCalc() * effPrecip * mtoc; //convert from mm to cm
+    liqPrec = (1 - snowFracCalc()) * effPrecip * mtoc; //convert from mm to cm
 
-    //  frac = snowFracCalc();
-    // snUnload is the canopy snow unloaded over this step [cm], a depth, while
-    // rain is a rate [mm/hr] and the /3600 below treats the sum as a per-hour
-    // depth, so the unloaded snow has to be expressed as a rate as well. CJC2026
-    double unloadRate = ctom * snUnload / timeSteph; // cm/step to mm/hr
-    snPrec = (snowFracCalc() * (rain + unloadRate)) * mtoc; //convert from mm to cm
-    liqPrec = ((1 - snowFracCalc()) * (rain + unloadRate)) * mtoc; //convert from mm to cm
+    double snowTempC = std::min(airTemp, 0.0);
+    double rainTempC = std::max(airTemp, 0.0);
 
-    if (airTemp > 0) {
-        // snPrec term is zero (ice assumed to be at 0C on arrival)
-        phf = (cmtonaught * liqPrec * rholiqkg * (latFreezekJ + airTemp * cpwaterkJ)) / 3600;
-
-    } else {
-        phf = (cmtonaught * snPrec * airTemp * rholiqkg * cpicekJ +
-               cmtonaught * liqPrec * rholiqkg * latFreezekJ) / 3600;
-
-    }
+    // Utotold already counts this step's snow at pack temperature and its rain as 0C
+    // liquid (latent heat included), so add only the remaining sensible heat. CJC2026
+    // Was: Ta > 0:  liqPrec*(latFreezekJ + Ta*cpwaterkJ)
+    //      Ta <= 0: snPrec*Ta*cpicekJ + liqPrec*latFreezekJ
+    double phf = cmtonaught * rholiqkg * (snPrec * cpicekJ * (snowTempC - snTempC) +
+                                          liqPrec * cpwaterkJ * rainTempC) / 3600;
 
     return phf;
 }
