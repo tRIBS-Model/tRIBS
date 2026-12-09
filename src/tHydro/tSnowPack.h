@@ -192,7 +192,7 @@ protected:
   double acoefficient; //
   double Lm; // unloading
   double airTempK; //
-  double effPrecip; //
+  double effPrecip; //precip reaching the pack (mm/hr)
 
 
     //density parameters

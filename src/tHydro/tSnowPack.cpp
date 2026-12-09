@@ -776,7 +776,7 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
 
                         // Was Usn/(cpicekJ*rhoicekg*0.1) for iceWE < 0.1 m (THM 2012), which lost
                         // cold content; snowEB now keeps thin packs stable instead. CJC2026
-                            iceTempC = Usn / (cpicekJ * rhoicekg * snWE);
+                        iceTempC = Usn / (cpicekJ * rhoicekg * snWE);
 
                         //adjust to minimum snow temperature
                         //	RMK: THIS IS A KLUGE THAT IS NECESSARY B/C OF THE
@@ -2203,7 +2203,7 @@ double tSnowPack::inShortWaveCan() {
 
 double tSnowPack::emmisSn() {
 
-    double emiss = 0.9;
+    double emiss = 0.97; // was 0.9, with incoming longwave fully absorbed. CJC2026
     return emiss;
 }
 
@@ -2234,13 +2234,15 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
     double sigma(5.67e-8);
     double v1;
 
-    if (shelterOption > 0 && shelterOption < 3)
+    // Sky view for outgoing longwave, matches inLongWave(). Was skipped for option 0. CJC2026
+    if (shelterOption < 3)
         v1 = shelterFactorGlobal;
     else
         v1 = 1;
 
-    //convert temperature
-    snTempK = CtoK(snTempC);
+    //convert temperature; surface is at 0C if the pack holds liquid, as in H and L
+    double surfTempC = (liqWE > 1e-5) ? 0.0 : snTempC;
+    snTempK = CtoK(surfTempC);
 
     //set up resistance
     resFact = resFactCalc();
@@ -2254,7 +2256,12 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
 
     //atmospheric heat flux
     RSin = naughttokilo * inShortWaveSn(node); // AJR2008, SKY2008Snow
-    RLin = naughttokilo * inLongWave(node); // AJR2008, SKY2008Snow
+    // Canopy hides part of the sky (same fraction that shades shortwave) and emits at air
+    // temperature. Was RLin = naughttokilo * inLongWave(node), sky only. CJC2026
+    double canopyFrac = coeffV * (1.0 - exp((coeffKt - 1) * coeffLAI));
+    double airTK = CtoK(airTemp);
+    RLin = naughttokilo * emmisSn() * ((1.0 - canopyFrac) * inLongWave(node)
+                                       + canopyFrac * v1 * sigma * (airTK*airTK*airTK*airTK));
     RLout = -naughttokilo * v1 * emmisSn() * sigma * (snTempK*snTempK*snTempK*snTempK);
 
     // Evaluate H and RLout at the end-of-step temperature (linearized backward Euler) so
@@ -2295,7 +2302,6 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
 
 
     Rn = RSin + RLin + RLout;
-    G = 0;
 
     //calculate total dU over given timestep
     dUint = (H + Rn + L + Prec + G) * timeSteps; // Changed *3600 to *timeSteps CJC2020
