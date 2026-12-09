@@ -774,12 +774,9 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
 
                         iceWE = snWE;
 
-                        //calculate sn temperature, modified THM 2012
-                        if (iceWE < 0.1 && iceWE > 0) {
-                            iceTempC = Usn / (cpicekJ * rhoicekg * 0.1);
-                        } else {
+                        // Was Usn/(cpicekJ*rhoicekg*0.1) for iceWE < 0.1 m (THM 2012), which lost
+                        // cold content; snowEB now keeps thin packs stable instead. CJC2026
                             iceTempC = Usn / (cpicekJ * rhoicekg * snWE);
-                        }
 
                         //adjust to minimum snow temperature
                         //	RMK: THIS IS A KLUGE THAT IS NECESSARY B/C OF THE
@@ -2260,6 +2257,18 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
     RLin = naughttokilo * inLongWave(node); // AJR2008, SKY2008Snow
     RLout = -naughttokilo * v1 * emmisSn() * sigma * (snTempK*snTempK*snTempK*snTempK);
 
+    // Evaluate H and RLout at the end-of-step temperature (linearized backward Euler) so
+    // thin packs stay stable. L stays explicit to match the sublimated mass. CJC2026
+    // Was explicit: Utot += (H + Rn + L + Prec + G) * timeSteps
+    G = 0;
+    double heatCap = snWE * rhoicekg * cpicekJ;     // kJ/m^2/K
+    double dHdT = rhoAir * cpairkJ * resFact;       // -dH/dT, kW/m^2/K
+    double dRLdT = -4.0 * RLout / snTempK;          // -dRLout/dT, kW/m^2/K
+    double Unew = Utot + (H + L + Prec + G + RSin + RLin + RLout
+                          + (dHdT + dRLdT) * surfTempC) * timeSteps; // with surface at 0C
+    double newTempC = (Unew < 0.0) ? Unew / (heatCap + (dHdT + dRLdT) * timeSteps) : 0.0;
+    H -= dHdT * (newTempC - surfTempC);
+    RLout -= dRLdT * (newTempC - surfTempC);
 
     //set up for output
     inShortR = kilotonaught * RSin;
