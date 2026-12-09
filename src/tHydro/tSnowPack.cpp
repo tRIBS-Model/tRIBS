@@ -631,13 +631,15 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 vegHeight = coeffH;
             }
 
-            if (airTemp > 0.0) {
-                snTempC = 0.0;
-            } else {
-                snTempC = airTemp;
-            }
-
             if (snWE < 1e-5) {
+
+                // New pack starts at air temperature (capped at 0C). Existing packs keep
+                // their own; was set above for both, resetting their cold content. CJC2026
+                if (airTemp > 0.0) {
+                    snTempC = 0.0;
+                } else {
+                    snTempC = airTemp;
+                }
 
                 //no precipitation heat flux, as it is totally accounted for in the snow pack energy
                 //   initialization
