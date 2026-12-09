@@ -570,6 +570,7 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
             // while precip is a rate [mm/hr] that the mass updates below turn
             // back into a depth via *timeSteps/3600. CJC2026
             precip += snUnload * ctom / timeSteph; // cm/step -> mm/hr
+            effPrecip = precip; // precip reaching the pack, for precipitationHFCalc()
 
             // Here precip is being set by net precipitation which is set from callSnowIntercept
             // and represents throughfall + unloaded snow  from snow interception (so scaled by coeffV) and precipitation
@@ -1583,7 +1584,8 @@ double tSnowPack::snowFracCalc() {
 //
 //			tSnowPack::precipitationHFCalc()
 //			
-//	  Finds the amount of energy advected into the pack from precipitation.
+//	  Finds the sensible heat advected into the pack from precipitation.
+//	  Latent heat is already in the pack energy (see snowEB call).
 //	  It has two cases:
 //
 //		Ta > 0	  ==>	Tsol = 0,   Tliq = Ta
@@ -1670,7 +1672,9 @@ double tSnowPack::resFactCalc() {
     double rf, ra;
     double vegHeight, vegFrac, vegBare;
     double zm, zom, zov, d, rav, ras;
-	double Ri_cr = 0.1;  // Critical Richardson number, 0.2 is the most aggresive
+    // Critical Richardson number, must exceed Ri_u below. Was 0.1, which Ri_u passed for
+    // vegetation over ~0.1 m, so tall canopies got no stable correction. CJC2026
+    double Ri_cr = 0.2;
 
     windSpeedC = (windSpeed == 0.0 || fabs(windSpeed - 9999.99) < 1e-3) ? 0.01 : windSpeed;
 
@@ -1724,7 +1728,7 @@ double tSnowPack::resFactCalc() {
     // If snow depth exceeds 2 m, zm_eff becomes negative or zero, which is non-physical.
     // Clamp to minimum of 0.1 m to preserve numerical stability in RiB calculation.
     double zm_eff = std::max(0.1, 2.0 - snDepthm);
-    double z0 = 0.123 * vegHeight;    // Roughness length, same as zom above
+    double z0 = snRoughness;    // Snow surface, where Ts applies. Was 0.123 * vegHeight. CJC2026
 
     // Considering atmospheric stability, Andreadis et al. (2009), JB2025 @ASU
     // https://doi.org/10.1029/2008WR007042
