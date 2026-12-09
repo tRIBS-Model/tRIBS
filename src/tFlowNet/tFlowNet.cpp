@@ -178,7 +178,14 @@ void tFlowNet::ReadFlowNetFromMeshBuilder()
 *****************************************************************************/
 void tFlowNet::SetFlowVariables(tInputFile &infile)
 {
-	baseflow = infile.ReadItem(baseflow, "BASEFLOW");
+	// HILLVELMINFLOW was called BASEFLOW before 6.1.0; the old keyword is still accepted
+	if (!infile.IsItemIn("HILLVELMINFLOW") && infile.IsItemIn("BASEFLOW")) {
+		baseflow = infile.ReadItem(baseflow, "BASEFLOW");
+		Cout << "\nWarning: BASEFLOW is deprecated, use HILLVELMINFLOW. It sets the minimum "
+		     << "discharge for hillslope velocity and does not add baseflow to channels." << endl;
+	}
+	else
+		baseflow = infile.ReadItem(baseflow, "HILLVELMINFLOW");
 	flowexp  = infile.ReadItem(flowexp,  "FLOWEXP");
 	timespan = timer->RemainingTime(0.0);
 	dOtp     = timer->getOutputInterval();
