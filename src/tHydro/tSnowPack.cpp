@@ -566,6 +566,23 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 cNode->setNetPrecipitation(rain);
             }
 
+            // The ground energy balance does not run under snow, so clear its outputs here. CJC2026
+            cNode->setNetRad(0.0);
+            cNode->setGFlux(0.0);
+            cNode->setHFlux(0.0);
+            cNode->setLFlux(0.0);
+            cNode->setLongRadIn(0.0);
+            cNode->setLongRadOut(0.0);
+            cNode->setShortAbsbVeg(0.0);
+            cNode->setShortAbsbSoi(0.0);
+            cNode->setSnLHF(0.0);
+            cNode->setSnSHF(0.0);
+            cNode->setSnPHF(0.0);
+            cNode->setSnGHF(0.0);
+            cNode->setSnRLin(0.0);
+            cNode->setSnRLout(0.0);
+            cNode->setSnRSin(0.0);
+
             precip = cNode->getNetPrecipitation(); //units in mm/hr
             // Unloaded canopy snow (a depth, cm/step -> mm/hr) reaches the pack as snow.
             // Was added to precip before the phase split, so warm unloading became rain. CJC2026
@@ -957,12 +974,8 @@ void tSnowPack::callSnowIntercept(tCNode *node, tIntercept *interceptModel, int 
         }
 
 
-        // Set ground element-scale fluxes to zero and surface and soil to snow temp
-        node->setNetRad(0.0);
-        node->setGFlux(0.0);
-        node->setHFlux(0.0);
-        node->setLFlux(0.0);
-        node->setLongRadOut(0.0);
+        // Set surface and soil to snow temp; callSnowPack() clears the ground fluxes
+        // that EvapPenmanMonteith() just set (was cleared here previously) CJC2026
         node->setSurfTemp(node->getSnTempC()); //assume surface temp == snow temp, note if snWE < 1e-4 snow intercept should not be called
         node->setSoilTemp(node->getSnTempC()); //this should be updated with n-layer snow model
 
@@ -2291,16 +2304,8 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
     inLongR = kilotonaught * RLin;
     outLongR = kilotonaught * RLout;
 
-    // SKY2008Snow, AJR 2008
-    //	Set the non-snow fluxes to zero
-    node->setHFlux(0.0);
-    node->setLFlux(0.0);
-    node->setLongRadIn(0.0);
-    node->setLongRadOut(0.0);
-    node->setShortAbsbVeg(0.0);
-    node->setShortAbsbSoi(0.0);
-
-    // Set the snow fluxes
+    // Set the snow fluxes [W/m^2, positive toward the pack]; callSnowPack() has already
+    // cleared the non-snow fluxes (was cleared here, without NetRad and GFlux previously) CJC2026
     node->setSnLHF(L * kilotonaught);
     node->setSnSHF(H * kilotonaught);
     node->setSnPHF(Prec * kilotonaught);
