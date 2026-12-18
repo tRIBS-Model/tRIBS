@@ -466,13 +466,13 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 		      << "AvSnEvap_cm,"      // 16
 		      << "AvSTC_C,"          // 17
 		      << "AvDUInt_kJ_m2,"    // 18
-		      << "AvSLHF_kJ_m2,"     // 19
-		      << "AvSSHF_kJ_m2,"     // 20
-		      << "AvSPHF_kJ_m2,"     // 21
-		      << "AvSGHF_kJ_m2,"     // 22
-		      << "AvSRLI_kJ_m2,"     // 23
-		      << "AvSRLO_kJ_m2,"     // 24
-		      << "AvSRSI_kJ_m2,"     // 25
+		      << "AvSLHF_W_m2,"     // 19
+		      << "AvSSHF_W_m2,"     // 20
+		      << "AvSPHF_W_m2,"     // 21
+		      << "AvSGHF_W_m2,"     // 22
+		      << "AvSRLI_W_m2,"     // 23
+		      << "AvSRLO_W_m2,"     // 24
+		      << "AvSRSI_W_m2,"     // 25
 		      << "AvInSn_cm,"        // 26
 		      << "AvInSu_cm,"        // 27
 		      << "AvInUn_cm,"        // 28
@@ -511,13 +511,13 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 			      << pSnEvap[ii]*f                << ","  // 16 AvSnEvap_cm
 			      << pStC[ii]*f                   << ","  // 17 AvSTC_C
 			      << pDUint[ii]*f                 << ","  // 18 AvDUInt_kJ_m2
-			      << pSlhf[ii]*f                  << ","  // 19 AvSLHF_kJ_m2
-			      << pSshf[ii]*f                  << ","  // 20 AvSSHF_kJ_m2
-			      << pSphf[ii]*f                  << ","  // 21 AvSPHF_kJ_m2
-			      << pSghf[ii]*f                  << ","  // 22 AvSGHF_kJ_m2
-			      << pSrli[ii]*f                  << ","  // 23 AvSRLI_kJ_m2
-			      << pSrlo[ii]*f                  << ","  // 24 AvSRLO_kJ_m2
-			      << pSrsi[ii]*f                  << ","  // 25 AvSRSI_kJ_m2
+			      << pSlhf[ii]*f                  << ","  // 19 AvSLHF_W_m2
+			      << pSshf[ii]*f                  << ","  // 20 AvSSHF_W_m2
+			      << pSphf[ii]*f                  << ","  // 21 AvSPHF_W_m2
+			      << pSghf[ii]*f                  << ","  // 22 AvSGHF_W_m2
+			      << pSrli[ii]*f                  << ","  // 23 AvSRLI_W_m2
+			      << pSrlo[ii]*f                  << ","  // 24 AvSRLO_W_m2
+			      << pSrsi[ii]*f                  << ","  // 25 AvSRSI_W_m2
 			      << pIntsn[ii]*f                 << ","  // 26 AvInSn_cm
 			      << pIntsub[ii]*f                << ","  // 27 AvInSu_cm
 			      << pIntunl[ii]*f                << ","  // 28 AvInUn_cm
@@ -543,13 +543,13 @@ void tFlowResults::write_inter_hyd(char *filename, char *identification)
 			      << snevap[ii]*f                 << ","  // 16 AvSnEvap_cm
 			      << stC[ii]*f                    << ","  // 17 AvSTC_C
 			      << DUint[ii]*f                  << ","  // 18 AvDUInt_kJ_m2
-			      << slhf[ii]*f                   << ","  // 19 AvSLHF_kJ_m2
-			      << sshf[ii]*f                   << ","  // 20 AvSSHF_kJ_m2
-			      << sphf[ii]*f                   << ","  // 21 AvSPHF_kJ_m2
-			      << sghf[ii]*f                   << ","  // 22 AvSGHF_kJ_m2
-			      << srli[ii]*f                   << ","  // 23 AvSRLI_kJ_m2
-			      << srlo[ii]*f                   << ","  // 24 AvSRLO_kJ_m2
-			      << srsi[ii]*f                   << ","  // 25 AvSRSI_kJ_m2
+			      << slhf[ii]*f                   << ","  // 19 AvSLHF_W_m2
+			      << sshf[ii]*f                   << ","  // 20 AvSSHF_W_m2
+			      << sphf[ii]*f                   << ","  // 21 AvSPHF_W_m2
+			      << sghf[ii]*f                   << ","  // 22 AvSGHF_W_m2
+			      << srli[ii]*f                   << ","  // 23 AvSRLI_W_m2
+			      << srlo[ii]*f                   << ","  // 24 AvSRLO_W_m2
+			      << srsi[ii]*f                   << ","  // 25 AvSRSI_W_m2
 			      << intsn[ii]*f                  << ","  // 26 AvInSn_cm
 			      << intsub[ii]*f                 << ","  // 27 AvInSu_cm
 			      << intunl[ii]*f                 << ","  // 28 AvInUn_cm

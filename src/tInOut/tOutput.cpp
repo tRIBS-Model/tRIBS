@@ -489,7 +489,7 @@ void tOutput<tSubNode>::CreateAndOpenPixel()
 				<<"ShortAbsbVeg_W_m2,"
 				<<"ShortAbsbSoi_W_m2," //30
 				<<"LngRadIn_W_m2,"
-				<<"LngRadOut_W_m2A,"
+				<<"LngRadOut_W_m2,"
 				<<"PotEvp_mm_h,"
 				<<"EvpTtrs_mm_h,"      //34
 				<<"EvpWetCan_mm_h,"
@@ -511,13 +511,13 @@ void tOutput<tSubNode>::CreateAndOpenPixel()
 				<<"SnDepth_cm,"
 				<<"SnDensity_kg_m3,"
 				<<"DU_kJ_m2,"
-				<<"snLHF_kJ_m2,"       //54
-				<<"snSHF_kJ_m2,"
-				<<"snGHF_kJ_m2,"
-				<<"snPHF_kJ_m2,"
-				<<"snRLout_kJ_m2,"
-				<<"snRLin_kJ_m2,"      //59
-				<<"snRSin_kJ_m2,"
+				<<"snLHF_W_m2,"       //54
+				<<"snSHF_W_m2,"
+				<<"snGHF_W_m2,"
+				<<"snPHF_W_m2,"
+				<<"snRLout_W_m2,"
+				<<"snRLin_W_m2,"      //59
+				<<"snRSin_W_m2,"
 				<<"Uerror_kJ_m2,"
 				<<"IntSWEq_cm,"
 				<<"IntSub_cm,"
