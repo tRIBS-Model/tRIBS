@@ -512,7 +512,9 @@ double tIntercept::getCtoS(tCNode *cNode)
 	if (interceptOption == 1) {
 		landPtr->setLandPtr(cNode->getLandUse());
 		coeffS = landPtr->getLandProp(2);  //Canopy Field Capacity
-		ctos = cNode->getCanStorage()/coeffS;
+		if (isLUGridded("CC"))             // Was: table value only, the 9999.99 placeholder when gridded. CJC2026
+			coeffS = cNode->getCanFieldCap();
+		ctos = (coeffS > 0.0) ? cNode->getCanStorage()/coeffS : 0.0;
 	}
 	return ctos;
 }
@@ -530,12 +532,33 @@ int tIntercept::IsThereCanopy(tCNode *cNode)
 	if (interceptOption == 1) {
 		landPtr->setLandPtr(cNode->getLandUse());
 		coeffP = landPtr->getLandProp(1);  //Free Throughfall Coefficient
+		// Was: table value only, so a gridded TF (table placeholder 9999.99) turned interception off. CJC2026
+		if (isLUGridded("TF"))
+			coeffP = cNode->getThroughFall();
 		if (coeffP < 0.999)
 			answer = 1;
 		else
 			answer = 0;
 	}
 	return answer;
+}
+
+/***************************************************************************
+**
+** tIntercept::isLUGridded() Function
+**
+** Returns true if the land use parameter code (e.g. "TF", "CC") is read
+** from a grid (OPTLANDUSE 1 or 2), so the table holds only a placeholder
+**
+***************************************************************************/
+bool tIntercept::isLUGridded(const char *code)
+{
+	if (luOption != 1 && luOption != 2)
+		return false;
+	for (int ct=0;ct<nParmLU;ct++)
+		if (strcmp(LUgridParamNames[ct],code)==0)
+			return true;
+	return false;
 }
 
 //=========================================================================
