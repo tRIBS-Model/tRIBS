@@ -499,6 +499,7 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
         snUnload = 0.0;
         snCatchRate = 0.0;
         canWE = cNode->getIntSWE();
+        snCanWE = canWE; // was only set at canopy nodes, so others used the previous node's value (HILLALBOPT = 2). CJC2026
 
         //No Snow on ground and canopy and not snowing
         if ((snWE <= 1e-4) && (rain * snowFracCalc() <= 5e-2) && rholiqkg * cmtonaught * (cNode->getIntSWE()) < 1e-3) {
@@ -582,6 +583,10 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
             cNode->setSnRLin(0.0);
             cNode->setSnRLout(0.0);
             cNode->setSnRSin(0.0);
+
+            // Missing IS: write modeled shortwave to the node. New and vanishing packs skip
+            // snowEB(), which left the 9999.99 placeholder in the outputs. CJC2026
+            if (tsOption < 2) inShortWaveSn(cNode);
 
             precip = cNode->getNetPrecipitation(); //units in mm/hr
             // Unloaded canopy snow (a depth, cm/step -> mm/hr) reaches the pack as snow.
@@ -1817,15 +1822,12 @@ double tSnowPack::resFactCalc() {
 
 void tSnowPack::computeSub() {
 
-    //compute incoming shortwave radiation
-    // inShortR = inShortWaveCan();// Currently commented out since inShortWaveCan is non-functional.
-    // InshortR was being set to zero here, because Isw = Iv * (1.0 - albedo), and Iv was zero. Also not clear if InShortR
-    // was properly being reset as it's replaced by Isw which is consists of multiple components that need to be further evaluated.
-    // Lastly it appears that albedo is already called below, making this redundant  Isw = Iv * (1.0 - albedo). This function
-    // needs to be refactored or maybe deprecated.
+    // Incident shortwave at the canopy: observed if available, otherwise modeled.
+    // Was always inShortR, which is the 9999.99 placeholder when IS is missing. CJC2026
+    double canShortR = (tsOption > 1) ? inShortR : inShortWaveCan();
 
     //compute effective incident shortwave radiation on snow crystal
-    Sp = PI * (iceRad * iceRad) * (1 - albedo) * inShortR;//check units--check (W)//WR debug change 0.8 to albedo
+    Sp = PI * (iceRad * iceRad) * (1 - albedo) * canShortR;//check units--check (W)//WR debug change 0.8 to albedo
 
     //Find coefficient for changing windspeed
     acoefficient = beta * coeffLAI;
@@ -2071,8 +2073,8 @@ double tSnowPack::inShortWaveCan() {
     double v, cosi, scover;
     double RadGlobClr;
 
-    // WR refactor 8-31-2023 this is a almost the same as inShortWave, but returns Isw before
-    // accounting for the effects of optical transmission through the canopy. There is
+    // WR refactor 8-31-2023 this is a almost the same as inShortWave, but returns the incident flux before
+    // accounting for albedo and optical transmission through the canopy. There is
     // certainly a cleaner way to do this, but for now this will have to do. Note this was originally in tSnowIntercept
     // which was removed because it was mostly redundant. See original tSnowIntercept code/documentation for information
     // on the original intent of this function.
@@ -2200,11 +2202,8 @@ double tSnowPack::inShortWaveCan() {
             Ir = 0.0;
             Is = Is;
         }
-        Iv = Is; // added 6/3/2024 otherwise function returns zero, but still not fixed since it called in computeSub which
-        // then also factors for albedo. So maybe line below needs to be commented out?
-
-        // Account for albedo
-        Isw = Iv * (1.0 - albedo);
+        // computeSub() applies the albedo. Was Isw = Iv * (1.0 - albedo), which would apply it twice. CJC2026
+        Isw = Is;
 
     } //end -- alphaD > 0
     else {

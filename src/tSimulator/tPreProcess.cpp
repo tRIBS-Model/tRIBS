@@ -145,7 +145,14 @@ void tPreProcess::CheckInputFile(tInputFile &infile)
 		//IterReadItem(infile, tempVariable,"OPTRUNON");
 
 		// SKY2008Snow from AJR2007
-		IterReadItem(infile, tempVariable,"OPTSNOW");
+		int optsnow = 0;
+		optsnow = IterReadItem(infile, optsnow, "OPTSNOW");
+		// Pan evaporation reads no weather data, which the snow module needs (SWE became NaN)
+		if (optsnow != 0 && optevapotrans == 2) {
+			cerr<<"\nOPTSNOW = 1 cannot be used with OPTEVAPOTRANS = 2 (pan evaporation): the snow module "
+				<<"needs\nweather data that pan runs do not read. Use OPTEVAPOTRANS = 1 or OPTSNOW = 0. Exiting."<<endl;
+			exit(1);
+		}
 		IterReadItem(infile, tempVariable,"OPTRADSHELT");
 
 		optrain  = IterReadItem(infile, optrain, "RAINSOURCE");
