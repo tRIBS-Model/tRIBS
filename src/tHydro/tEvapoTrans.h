@@ -155,7 +155,7 @@ class tEvapoTrans
   int luInterpOption{};  //SKYnGM2008LU
   int timeCount;
 
-  double timeStep{};
+  double timeStep{};  // energyBalance() interval, minutes: METSTEP (tSnowPack: ET step)
   double metHour{}, etHour{}, rainInt{}; // SKY2008Snow from AJR2007
 
   double coeffH{}, coeffKt{}, coeffAl{}, coeffRs{}, coeffV{};

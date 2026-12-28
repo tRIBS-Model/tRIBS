@@ -106,6 +106,8 @@ void tSnowPack::SetSnowVariables(tInputFile &infile) {
     timeStepm = timer->getEtIStep() * 60.0;  // hours -> minutes
     timeSteph = timeStepm / 60.0;
     timeSteps = 60.0 * timeStepm;
+    // The snow path runs energyBalance() every ET step, was METSTEP (still used with OPTSNOW = 0)
+    timeStep = timeStepm;
     minutelyTimeStep = 0.0;
 
     //state variables
