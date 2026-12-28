@@ -57,7 +57,6 @@ class Simulator
   tCOutput<tCNode>  *outp;        // Pointer to output object
   tRestart<tCNode>  *restart;     // Pointer to restart object
 
-  int count;
   double dt_rain;                 // Time step of rain
   double lmr_hour;                // Time tag of last measured rainfall 
   double begin_hour;              // Time tag of initial time
@@ -65,10 +64,9 @@ class Simulator
   double eti_hour;                // Time tag of last eti comp
   double GW_label;                // Label to check GW model run 
   
-  int searchRain;                 // Search threshold (hours)
 
 
-  void get_next_mrain(int);
+  void get_next_mrain();
   void get_next_met();
   void get_next_gaugerain();
   void initialize_simulation(tEvapoTrans*, tSnowPack*, tInputFile&);

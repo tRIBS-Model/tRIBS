@@ -46,10 +46,9 @@ SimulationControl::SimulationControl(int argc, char **argv)
 	Cout <<endl<<endl;
 	
 	static char usage[]=
-		"Usage : %s [-A] [-V NodeID] [-T]\n";
+		"Usage : %s <input file> [-V NodeID] [-T]\n";
 
 	
-	mode = STD_INPUT;       //Default: If file doesn't exist, assume zero rainfall
 	Verbose_label    = 'N';
     debug            = 'N';
     disp_time = 'N';
@@ -63,7 +62,6 @@ SimulationControl::SimulationControl(int argc, char **argv)
 	if( argc < 2 ){
 		Cout<<"\n\nUsage: " << argv[0] <<" <input file>  [options]"<<endl<<endl;
 		Cout<<"Options: "<<endl;
-		Cout<<"\t-A    Automatic listing of rainfall files (zero if missing)"<<endl;
 		Cout<<"\t-V [NodeID] Verbose mode (output run-time information)"<<endl<<endl;
 		Cout<<"Provide name of an input file. Exiting program...\n"<<endl;
 		exit(1);
@@ -98,11 +96,6 @@ SimulationControl::SimulationControl(int argc, char **argv)
 		}
 		
 		switch(*(argv[i]+1)){ 
-			case 'A': 		//Automatic listing
-			{ 
-				mode=AUTO_INPUT;      // if file does not exist -> assumes '0'-s!
-				break; 
-			}
 			case 'V':                 //Verbose Output
 			{
 				Verbose_label = 'Y';

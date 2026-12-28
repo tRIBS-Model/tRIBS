@@ -55,11 +55,6 @@ Simulator::Simulator(SimulationControl *simctrlptr, tRainfall *rainptr,
 	// Output data on Mesh and Voronoi elements
 	outp->WriteOutput( 0 );
 	
-	// Get rainsearch if rainfall used
-	if (rainIn->rainfallType == 1) {
-		searchRain = rainIn->searchRain;     // Rainfall search threshold
-	}
-	count = 0;
 }
 
 Simulator::~Simulator() 
@@ -121,35 +116,11 @@ void Simulator::initialize_simulation(tEvapoTrans *EvapoTrans, tSnowPack *SnowPa
 	// Prepare rainfall input
 	if (rainIn->rainfallType == 1) {
 		
-		// Compose rainfall file name
-		while ( !(rainIn->Compose_In_Mrain_Name(timer)) ) { 
-			if (count == 0) {
-				Cout<<"\nWarning: Next rainfall file "<<rainIn->mrainfileIn
-				<<" is missing..."<<endl;
-			}
-			Cout<<"File "<<rainIn->mrainfileIn<<" was not found..."<<endl;
-			
-			timer->addRainTime();
-			
-			if ( timer->getRainTime()-timer->getEndTime() > searchRain ) {
-				Cout<<"\nRainfall search threshold exceeded... "<<endl;
-				Cout<<count+1<<" rainfall input files are missing..."<<endl; 
-				Cout<<"Exiting Program..."<<endl<<endl<<endl;
-				exit(2);
-			}
-			count++;
-		}
-		
 		lmr_hour = timer->getRainTime();     //Time tag of LAST measured rain hour
 		dt_rain  = timer->getRainDT();   
 		
-		//rainIn->NewRain(timer); //WR debug 01032024: this was effectively truncating the rainfall vector, shifting all values by one hour toward the initial runtime
-		
-		if (simCtrl->Verbose_label == 'Y') {
-			Cout<<"\nNext rainfall input: "<<lmr_hour<<" hours in simulation."<<endl;
-			Cout<<"Unsaturated zone time steps for interval: ";
-			Cout<<timer->getElapsedSteps(lmr_hour)<<endl;
-		}
+		// Load the first interval's rain (was commented out, so it was dropped).
+		rainIn->LoadRainGrid(timer);
 		
 		if ( dt_rain < timer->getTimeStep() ) {
 			Cout <<"\nComputation DT for unsaturated zone must be ";
@@ -157,7 +128,6 @@ void Simulator::initialize_simulation(tEvapoTrans *EvapoTrans, tSnowPack *SnowPa
 			Cout <<"Exiting Program..."<<endl;
 			exit(2);
 		}
-		count = 0;
 	} else {
 		// rainIn->callRainGauge(); 
 		// rainIn->callRainGauge(timer); // SKY2008Snow//WR debug 01032024: this was effectively truncating the rainfall vector, shifting all values by one hour toward the initial runtime
@@ -292,6 +262,9 @@ void Simulator::end_simulation(tKinemat *Flow)
 	
 	outp->end_simulation();
 	
+	if (rainIn->rainfallType == 1)
+		rainIn->ReportMissingGrids();
+	
 	Cout<<"\nSimulation completed...\n"<<endl;
 	
 	return;
@@ -335,7 +308,7 @@ void Simulator::UpdatePrecipitationInput()
 {
 	// Options for radar or rain gauges
 	if (rainIn->rainfallType == 1)
-		get_next_mrain(simCtrl->mode);
+		get_next_mrain();
 	
 	else if (rainIn->rainfallType == 2) {
 		if ( timer->isGaugeTime(timer->getRainDT()) ) {
@@ -498,7 +471,7 @@ void Simulator::UpdateWaterBalance(tWaterBalance *Balance)
 
 /*****************************************************************************
 **  
-**  Simulator::get_next_mrain(mode)
+**  Simulator::get_next_mrain()
 **  
 **  Get the next measured file name and evaluate duration of rainfall loop 
 **
@@ -511,58 +484,15 @@ void Simulator::UpdateWaterBalance(tWaterBalance *Balance)
 **   get next measured rainfall name from rain data structure
 **
 *****************************************************************************/
-void Simulator::get_next_mrain(int mode) 
+void Simulator::get_next_mrain() 
 {  
 	begin_hour = timer->getCurrentTime(); 
 	
-	// NODE: Need to redefine lmr_hour -->
-	// In this implementation, it searches for the next rainfall file
-	// incrementing each time by dtRain. It is assumed that rainfall 
-	// for the next found file can be applied to ALL simulation periods 
-	// preceding the end of the interval of found rainfall input
-	if (lmr_hour < begin_hour && mode==AUTO_INPUT) { 
-		
+	// Each interval uses its own file; it does not search ahead for the next one
+	if (lmr_hour < begin_hour) { 
 		timer->addRainTime();
-		// Unless a file is detected - go through possible list
-		while ( !(rainIn->Compose_In_Mrain_Name(timer)) ) { 
-			if (count == 0) {
-				Cout<<"\nWarning: Next rainfall file "<<rainIn->mrainfileIn
-				<<" is missing..."<<endl;
-			}
-			Cout<<"File "<<rainIn->mrainfileIn<<" was not found..."<<endl;
-			
-			timer->addRainTime();
-			
-			if ( timer->getRainTime()-timer->getEndTime() > searchRain ) {
-				Cout<<"\nRainfall search threshold exceeded... "<<endl;
-				Cout<<count+1<<" rainfall input files are missing..."<<endl; 
-				Cout<<"Exiting Program..."<<endl<<endl<<endl;
-				exit(2);
-			}
-			count++;
-		}
-		
 		lmr_hour = timer->getRainTime();
-		rainIn->NewRain(timer);
-		
-		if (simCtrl->Verbose_label == 'Y') {
-			Cout<<"Next rainfall input: "<<lmr_hour<<" hours in simulation.\n";
-			Cout<<"Unsaturated zone time steps for interval: ";
-			Cout<<timer->getElapsedSteps(lmr_hour)<<endl;
-		}
-	}
-	
-	else if (lmr_hour < begin_hour && mode==STD_INPUT) { 
-		timer->addRainTime();
-		
-		if ( !(rainIn->Compose_In_Mrain_Name(timer)) ) { 
-			Cout<<"\nFile "<<rainIn->mrainfileIn<<" was not found...";
-			Cout<<"Exiting Program..."<<endl;
-			exit(2);
-		}
-		
-		lmr_hour = timer->getRainTime();
-		rainIn->NewRain(timer);  
+		rainIn->LoadRainGrid(timer);
 	}
 	// else just use the same intensity values in tCNode
 	return;

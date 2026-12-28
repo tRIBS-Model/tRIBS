@@ -33,9 +33,6 @@
 
 using namespace std;
 
-#define STD_INPUT  1
-#define AUTO_INPUT 2
-
 //=========================================================================
 //
 //
@@ -48,7 +45,6 @@ class SimulationControl {
  public:
   int  VerbID;            // ID of a verbose node 
   char first_time;        // First computation loop Y or N 
-  char mode;              // Mode of rainfall input
   bool inter_results;     // Write intermediate results Y or N,
   bool GW_model_label;    // Run groundwater model Y or N
   char Verbose_label;     // Verbose screen output Y or N

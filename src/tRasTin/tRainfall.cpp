@@ -15,6 +15,9 @@
 
 #include "src/tRasTin/tRainfall.h"
 #include "src/Headers/globalIO.h"
+#ifdef PARALLEL_TRIBS
+#include "src/tParallel/tParallel.h"
+#endif
 
 //=========================================================================
 //
@@ -64,14 +67,22 @@ void tRainfall::SetRainVariables(tInputFile &inFile)
 		inFile.ReadItem(inputname, "RAINFILE");
 		inFile.ReadItem(extension, "RAINEXTENSION");
 		
-		// To make compatible with existing model setups
-		if (inFile.IsItemIn( "RAINSEARCH" ))
-			searchRain = inFile.ReadItem(searchRain, "RAINSEARCH");
-		else 
-			searchRain = 24; //Default value
+		// 0 (default): stop if a rainfall grid is missing; 1: zero rain for that interval
+		if (inFile.IsItemIn( "OPTMISSINGRAIN" ))
+			optMissingRain = inFile.ReadItem(optMissingRain, "OPTMISSINGRAIN");
+		if (optMissingRain != 0 && optMissingRain != 1) {
+			Cout<<"\nError: OPTMISSINGRAIN must be 0 (stop if a rainfall grid is missing) "
+				<<"or 1 (zero rain if missing)."<<endl;
+			Cout<<"Exiting Program...\n\n"<<endl;
+			exit(1);
+		}
 		optMAP = inFile.ReadItem(optMAP, "RAINDISTRIBUTION");
 		Cout<<"Rainfall Input Path: \t\t'"<<inputname<<"'"<<endl;
 		Cout<<"Rainfall File Extension: \t"<<extension<<endl;
+		Cout<<"Missing Rainfall Grids: \t"
+			<<(optMissingRain ? "Zero rain" : "Stop the run")<<endl;
+		if (optMissingRain == 0)
+			CheckRainGrids(timer);
 		NewRain();
 	}
 	else if (rainfallType == 2) {
@@ -195,6 +206,95 @@ int tRainfall::Compose_In_Mrain_Name(tRunTimer *t)
 
 /***************************************************************************
 **
+**  tRainfall::CheckRainGrids(tRunTimer *t)
+**
+**  Stops at startup if any rainfall grid the run needs is missing
+**  (OPTMISSINGRAIN = 0). Only file names are checked, not contents.
+**
+***************************************************************************/
+void tRainfall::CheckRainGrids(tRunTimer *t)
+{
+	const int maxListed = 10;
+	int total = 0, missing = 0;
+	
+#ifdef PARALLEL_TRIBS
+	if (tParallel::isMaster())  // One process checks, to spare shared file systems
+#endif
+	{
+		// Step the rain date through the run, then restore it
+		const int mi = t->minuteRn, hr = t->hourRn, dy = t->dayRn, mo = t->monthRn, yr = t->yearRn;
+		double time = t->getRainTime();
+		while (time - t->dtRain < t->getEndTime()) {
+			total++;
+			if (!Compose_In_Mrain_Name(t) && ++missing <= maxListed)
+				Cout<<"\nMissing rainfall file: "<<mrainfileIn;
+			time += t->dtRain;
+			t->correctCalendarTime(time, t->dtRain, &t->minuteRn, &t->hourRn,
+								   &t->dayRn, &t->monthRn, &t->yearRn);
+		}
+		t->minuteRn = mi; t->hourRn = hr; t->dayRn = dy; t->monthRn = mo; t->yearRn = yr;
+	}
+#ifdef PARALLEL_TRIBS
+	tParallel::broadcast(&missing, 1);
+#endif
+	
+	if (missing > 0) {
+		if (missing > maxListed)
+			Cout<<"\n... and "<<missing - maxListed<<" more";
+		Cout<<"\n\nError: "<<missing<<" of "<<total<<" rainfall files were not found."<<endl;
+		Cout<<"Set OPTMISSINGRAIN to 1 to use zero rain where files are missing."<<endl;
+		Cout<<"Exiting Program...\n\n"<<endl;
+		exit(2);
+	}
+}
+
+/***************************************************************************
+**
+**  tRainfall::LoadRainGrid(tRunTimer *t)
+**
+**  Applies the grid for the interval ending at RainTime. If it is missing,
+**  OPTMISSINGRAIN = 1 sets zero rain; otherwise the run stops.
+**
+***************************************************************************/
+void tRainfall::LoadRainGrid(tRunTimer *t)
+{
+	numGrids++;
+	if (Compose_In_Mrain_Name(t)) {
+		NewRain(t);
+		return;
+	}
+	
+	if (optMissingRain != 1) {
+		Cout<<"\nError: Rainfall file "<<mrainfileIn<<" was not found."<<endl;
+		Cout<<"Set OPTMISSINGRAIN to 1 to use zero rain where files are missing."<<endl;
+		Cout<<"Exiting Program..."<<endl;
+		exit(2);
+	}
+	
+	numMissing++;
+	if (simCtrl->Verbose_label == 'Y')
+		Cout<<"\nRainfall file "<<mrainfileIn<<" was not found, using zero rain."<<endl;
+	NewRain();
+}
+
+/***************************************************************************
+**
+**  tRainfall::ReportMissingGrids()
+**
+**  Prints how many intervals had no rainfall grid (OPTMISSINGRAIN = 1)
+**
+***************************************************************************/
+void tRainfall::ReportMissingGrids()
+{
+	if (numMissing > 0)
+		Cout<<"\nRainfall grids: "<<numMissing<<" of "<<numGrids
+			<<" intervals had no file and used zero rain."<<endl;
+	if (numMissing == numGrids)
+		Cout<<"Warning: No rainfall grids were found. Check RAINFILE and RAINEXTENSION."<<endl;
+}
+
+/***************************************************************************
+**
 **  tRainfall::NewRain()
 **
 **  Initializes object to zero
@@ -254,7 +354,7 @@ void tRainfall::NewRain(tRunTimer *t)
 	tMeshListIter<tCNode> nodeIter( gridPtr->getNodeList() );
 	double sumRain = 0.0;
 	double sumArea = 0.0;
-	double maxRain = 250.0;  //Maximum valid rainfall (mm/hr)
+	static bool warnedHigh = false;
 	
 	id = 0;
 	cn = nodeIter.FirstP();
@@ -262,8 +362,14 @@ void tRainfall::NewRain(tRunTimer *t)
 	curRain = respPtr->doIt(mrainfileIn, 1);
 
 	while( nodeIter.IsActive() ) {
-		if (curRain[id] < 0.0 || curRain[id] > maxRain)
+		// Missing-data markers only, was (curRain[id] < 0.0 || curRain[id] > 250.0)
+		if (curRain[id] < 0.0 || curRain[id] >= 9999.0)
 			curRain[id] = 0.0;
+		if (curRain[id] > 200.0 && !warnedHigh) {
+			cerr<<"\nWarning: Rainfall rate above 200 mm/hr in '"<<mrainfileIn<<"' ("<<curRain[id]
+				<<"). Values are used as given (further warnings suppressed)."<<endl;
+			warnedHigh = true;
+		}
 		sumRain = sumRain + cn->getVArea()*curRain[id];
 		sumArea = sumArea + cn->getVArea();
 		cn = nodeIter.NextP();
@@ -523,7 +629,7 @@ void tRainfall::readGaugeStat(char *stationfile)
 **      Month (int)    Month (1-12)
 **      Day   (int)    Day of month
 **      Hour  (int)    Hour of day
-**      Rain  (double) Rainfall rate in mm/hr; values <0 or >200 flagged as NO_DATA (9999.99)
+**      Rain  (double) Rainfall rate in mm/hr; the run stops at blank, <0, or >=9999 (missing) values
 **
 ***************************************************************************/
 void tRainfall::readGaugeData(int num)
@@ -606,6 +712,9 @@ void tRainfall::readGaugeData(int num)
 	int numTimes = static_cast<int>(rows.size());
 	std::vector<int>    Year(numTimes), Month(numTimes), Day(numTimes), Hour(numTimes);
 	std::vector<double> Rain(numTimes);
+	int numHigh = 0, numMiss = 0, firstMiss = 0;
+	int usedSteps = static_cast<int>(std::ceil(timer->getEndTime() / rainDt)); // rows this run reads
+	double maxHigh = 0.0;
 
 	for (int count = 0; count < numTimes; count++) {
 		std::istringstream ss(rows[count]);
@@ -616,8 +725,17 @@ void tRainfall::readGaugeData(int num)
 		std::getline(ss, token, ','); Day[count]   = std::stoi(token);
 		std::getline(ss, token, ','); Hour[count]  = std::stoi(token);
 		std::getline(ss, token, ',');
-		double tempo = std::stod(token);
-		Rain[count] = (tempo < 0 || tempo > 200) ? 9999.99 : tempo;
+		char *endNum = nullptr;
+		double tempo = std::strtod(token.c_str(), &endNum);
+		// Missing values stop the run below, was (tempo < 0 || tempo > 200) ? 9999.99 : tempo
+		bool missing = (endNum == token.c_str()) || !(tempo >= 0.0 && tempo < 9999.0);
+		if (missing && count < usedSteps && numMiss++ == 0)
+			firstMiss = count;
+		Rain[count] = missing ? 9999.99 : tempo;
+		if (tempo > 200.0 && tempo < 9999.0) {
+			numHigh++;
+			maxHigh = std::max(maxHigh, tempo);
+		}
 
 		if (count > 0 && rainDt >= 1.0) {
 			int expected_yr = Year[count-1], expected_mo = Month[count-1];
@@ -651,43 +769,26 @@ void tRainfall::readGaugeData(int num)
 		}
 	}
 
-	robustNess(Rain.data(), numTimes);
+	if (numHigh > 0)
+		Cout<<"\nWarning: "<<numHigh<<" rainfall rate(s) above 200 mm/hr in '"<<fileName
+			<<"' (max "<<maxHigh<<"). Values are used as given."<<endl;
+
+	// Gauge records must be continuous, was robustNess() filling gaps with the previous value
+	if (numMiss > 0) {
+		std::cerr << "\n\nFATAL ERROR in " << fileName << std::endl;
+		std::cerr << numMiss << " missing rainfall value(s) in the simulation period. First: "
+		          << Year[firstMiss] << "/" << Month[firstMiss] << "/" << Day[firstMiss]
+		          << " " << Hour[firstMiss] << ":00 (data row " << startIdx + firstMiss + 1 << ")" << std::endl;
+		std::cerr << "Rain gauge data must be continuous. Fill the gaps before running." << std::endl;
+		std::cerr << "Exiting Program...\n\n" << std::endl;
+		exit(1);
+	}
 
 	rainGauges[num].setYear(Year);
 	rainGauges[num].setMonth(Month);
 	rainGauges[num].setDay(Day);
 	rainGauges[num].setHour(Hour);
 	rainGauges[num].setRain(Rain);
-}
-
-/***************************************************************************
-**
-** tRainfall::robustNess() Function
-**
-** This function is used to check variables for NO_DATA flag = 9999.99
-** It searches the double array forward and backwards, substituting the
-** NO_DATA value with the previously read valid entry.
-**
-***************************************************************************/
-void tRainfall::robustNess(double *variable, int size) 
-{
-	double lastStored = 9999.99;
-	double firstStored = 9999.99;
-	
-	for (int ct=0;ct<size;ct++) {
-		if (fabs(variable[ct]-9999.99) > 1.0E-3)
-			lastStored = variable[ct];   
-		if (fabs(variable[ct]-9999.99) < 1.0E-3)
-			variable[ct] = lastStored; 
-	}  
-	
-	for (int dt=size-1;dt>=0;dt--) {
-		if (fabs(variable[dt]-9999.99) > 1.0E-3)
-			firstStored = variable[dt];
-		if (fabs(variable[dt]-9999.99) < 1.0E-3)
-			variable[dt] = firstStored;
-	}
-	return;
 }
 
 /***************************************************************************
