@@ -16,20 +16,9 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Install MPI Development Files
-      - name: Install MPI Development Files
-        run: brew install open-mpi
-
-      # Set CMAKE_PREFIX_PATH
-      #- name: Set CMAKE_PREFIX_PATH
-      #  run: export CMAKE_PREFIX_PATH=/usr/local/opt/open-mpi:$CMAKE_PREFIX_PATH
-
-      # Build Parallel Version of tRIBS
-      - name: Create build directory and run CMake for parallel version
-        run: cmake -S . -B cmake-build-parallel -DCMAKE_BUILD_TYPE=Release -Dparallel=ON -Dpackaging=ON -Dos=macOS/Intel
-
-      - name: Build Project Parallel
-        run: cmake --build cmake-build-parallel --target all
+      # Serial only: Homebrew no longer provides prebuilt Intel packages, so installing
+      # Open MPI compiles GCC and its other dependencies from source (about 3 hours).
+      # The parallel build is still tested on Linux and Apple Silicon.
 
       # Build Serial Version of tRIBS
       - name: Create build directory and run CMake for serial version
@@ -40,7 +29,7 @@ jobs:
 
       # Run CPack
       - name: Package tRIBS
-        run: cpack --config  packaging/utilities/MultiCPackConfig.cmake
+        run: cpack --config cmake-build-serial/CPackConfig.cmake
 
       # Upload STGZ package
       - name: Package artifacts

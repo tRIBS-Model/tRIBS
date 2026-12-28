@@ -3,7 +3,7 @@ run-name: ${{github.actor}} is conducting a tRIBS build test for MacOS.
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     paths:
       - "**.cpp"
       - "**.h"
