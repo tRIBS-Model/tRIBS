@@ -50,6 +50,7 @@ class tIntercept
   double getCtoS(tCNode *);
 
   void readLUGrid(char*); // SKYnGM2008LU
+  bool isLUGridded(const char *); // true if this parameter code is read from a land use grid
 
   SimulationControl *simCtrl; 
 
