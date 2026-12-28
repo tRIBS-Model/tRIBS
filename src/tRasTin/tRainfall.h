@@ -46,6 +46,8 @@ public:
   void NewRain(double);
 
   void NewRain(tRunTimer *);
+  void LoadRainGrid(tRunTimer *);
+  void ReportMissingGrids();
   void NewRainData(int time, tRunTimer *timer); // CJC2025 Add tRunTimer to function elcaration for data validation
   void InitializeGauge();
   void readGaugeStat(char *);
@@ -55,7 +57,7 @@ public:
   void setToNode();
   
   char mrainfileIn[kMaxNameSize];
-  int searchRain, rainfallType;
+  int rainfallType;
   double rainDt;
   tResample * getRsmplPtr() {return respPtr;}
   tMesh<tCNode> * getMeshPtr() {return gridPtr;}
@@ -77,6 +79,8 @@ protected:
   char stationFile[kName];
   char extension[20];
   int optMAP;
+  int optMissingRain{0};            // OPTMISSINGRAIN: 0 stop, 1 zero rain
+  int numGrids{0}, numMissing{0};   // Rainfall intervals read, and those without a file
   ifstream infile; 
 };
 

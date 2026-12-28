@@ -110,7 +110,6 @@ void tPreProcess::CheckInputFile(tInputFile &infile)
 	IterReadItem(infile, tempVariable,"OPINTRVL");
 	IterReadItem(infile, tempVariable,"SPOPINTRVL");
 	IterReadItem(infile, tempVariable,"INTSTORMMAX");
-	//IterReadItem(infile, tempVariable,"RAINSEARCH");
 	if (!partitionOnly)
 		IterReadItem(infile, tempVariable, "TLINKE");
 	if (!infile.IsItemIn("HILLVELMINFLOW") && infile.IsItemIn("BASEFLOW"))

@@ -64,14 +64,20 @@ void tRainfall::SetRainVariables(tInputFile &inFile)
 		inFile.ReadItem(inputname, "RAINFILE");
 		inFile.ReadItem(extension, "RAINEXTENSION");
 		
-		// To make compatible with existing model setups
-		if (inFile.IsItemIn( "RAINSEARCH" ))
-			searchRain = inFile.ReadItem(searchRain, "RAINSEARCH");
-		else 
-			searchRain = 24; //Default value
+		// 0 (default): stop if a rainfall grid is missing; 1: zero rain for that interval
+		if (inFile.IsItemIn( "OPTMISSINGRAIN" ))
+			optMissingRain = inFile.ReadItem(optMissingRain, "OPTMISSINGRAIN");
+		if (optMissingRain != 0 && optMissingRain != 1) {
+			Cout<<"\nError: OPTMISSINGRAIN must be 0 (stop if a rainfall grid is missing) "
+				<<"or 1 (zero rain if missing)."<<endl;
+			Cout<<"Exiting Program...\n\n"<<endl;
+			exit(1);
+		}
 		optMAP = inFile.ReadItem(optMAP, "RAINDISTRIBUTION");
 		Cout<<"Rainfall Input Path: \t\t'"<<inputname<<"'"<<endl;
 		Cout<<"Rainfall File Extension: \t"<<extension<<endl;
+		Cout<<"Missing Rainfall Grids: \t"
+			<<(optMissingRain ? "Zero rain" : "Stop the run")<<endl;
 		NewRain();
 	}
 	else if (rainfallType == 2) {
@@ -195,6 +201,51 @@ int tRainfall::Compose_In_Mrain_Name(tRunTimer *t)
 
 /***************************************************************************
 **
+**  tRainfall::LoadRainGrid(tRunTimer *t)
+**
+**  Applies the grid for the interval ending at RainTime. If it is missing,
+**  OPTMISSINGRAIN = 1 sets zero rain; otherwise the run stops.
+**
+***************************************************************************/
+void tRainfall::LoadRainGrid(tRunTimer *t)
+{
+	numGrids++;
+	if (Compose_In_Mrain_Name(t)) {
+		NewRain(t);
+		return;
+	}
+	
+	if (optMissingRain != 1) {
+		Cout<<"\nError: Rainfall file "<<mrainfileIn<<" was not found."<<endl;
+		Cout<<"Set OPTMISSINGRAIN to 1 to use zero rain where files are missing."<<endl;
+		Cout<<"Exiting Program..."<<endl;
+		exit(2);
+	}
+	
+	numMissing++;
+	if (simCtrl->Verbose_label == 'Y')
+		Cout<<"\nRainfall file "<<mrainfileIn<<" was not found, using zero rain."<<endl;
+	NewRain();
+}
+
+/***************************************************************************
+**
+**  tRainfall::ReportMissingGrids()
+**
+**  Prints how many intervals had no rainfall grid (OPTMISSINGRAIN = 1)
+**
+***************************************************************************/
+void tRainfall::ReportMissingGrids()
+{
+	if (numMissing > 0)
+		Cout<<"\nRainfall grids: "<<numMissing<<" of "<<numGrids
+			<<" intervals had no file and used zero rain."<<endl;
+	if (numMissing == numGrids)
+		Cout<<"Warning: No rainfall grids were found. Check RAINFILE and RAINEXTENSION."<<endl;
+}
+
+/***************************************************************************
+**
 **  tRainfall::NewRain()
 **
 **  Initializes object to zero
@@ -254,7 +305,7 @@ void tRainfall::NewRain(tRunTimer *t)
 	tMeshListIter<tCNode> nodeIter( gridPtr->getNodeList() );
 	double sumRain = 0.0;
 	double sumArea = 0.0;
-	double maxRain = 250.0;  //Maximum valid rainfall (mm/hr)
+	static bool warnedHigh = false;
 	
 	id = 0;
 	cn = nodeIter.FirstP();
@@ -262,8 +313,14 @@ void tRainfall::NewRain(tRunTimer *t)
 	curRain = respPtr->doIt(mrainfileIn, 1);
 
 	while( nodeIter.IsActive() ) {
-		if (curRain[id] < 0.0 || curRain[id] > maxRain)
+		// Missing-data markers only, was (curRain[id] < 0.0 || curRain[id] > 250.0)
+		if (curRain[id] < 0.0 || curRain[id] >= 9999.0)
 			curRain[id] = 0.0;
+		if (curRain[id] > 200.0 && !warnedHigh) {
+			cerr<<"\nWarning: Rainfall rate above 200 mm/hr in '"<<mrainfileIn<<"' ("<<curRain[id]
+				<<"). Values are used as given (further warnings suppressed)."<<endl;
+			warnedHigh = true;
+		}
 		sumRain = sumRain + cn->getVArea()*curRain[id];
 		sumArea = sumArea + cn->getVArea();
 		cn = nodeIter.NextP();
