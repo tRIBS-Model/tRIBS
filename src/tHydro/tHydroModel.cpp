@@ -1723,13 +1723,20 @@ void tHydroModel::UnSaturatedZone(double dt)
 
                             // Check to see whether WT has to be modified
                             if ((fabs(NfNew-(NwtNew+Psib))<=1.0E-3) || (NfNew>(NwtNew+Psib))) {
-                                NwtNew = MiNew = 0.0;
-                                RuNew = RiNew = 0.0;
+                                // Collapse conservatively, as in Perched_Evol. Was: NwtNew = MuNew = 0
+                                // always, which created NwtOld*Ths - MuNew in an unfilled column. CJC2026
                                 Mperch = MuNew - NwtOld*Ths;
-                                if (Mperch > 0.0)
+                                RuNew = RiNew = 0.0;
+                                if (Mperch >= 0.0) {
                                     sbsrf += Mperch/dt;
-                                MuNew = 0.0;
-                                NtNew = NfNew = 0.0;
+                                    NfNew = NtNew = NwtNew = 0.0;
+                                    MuNew = MiNew = 0.0;
+                                }
+                                else {
+                                    NwtNew = Newton(-Mperch, NwtOld);
+                                    MuNew = MiNew = get_Total_Moist(NwtNew);
+                                    NfNew = NtNew = NwtNew;
+                                }
                             }
                         }
                         // Keep the unsaturated edge
@@ -3625,9 +3632,13 @@ void tHydroModel::SaturatedZone(double dtGW)
 										NfNew=NtNew=NwtNew;
 									}
 									else if (NtNew == 0.0) {
-										NwtNew = NfNew = NtNew = 0.0;
-										MuNew = MiNew = 0.0;
+										// Was: NwtNew = MuNew = 0, which created the water needed to
+										// fill the column (never over-full here, see GW_Exfiltrate). CJC2026
+										Mdelt = -dtGW*(cn->getGwaterChng()*1.0E-6)*Cos/Area;
+										NwtNew = Newton((Ths*NwtOld - (MuOld+Mdelt)), NwtOld);
+										MuNew = MiNew = get_Total_Moist(NwtNew);
 										RiNew = RuNew = 0.0;
+										NfNew=NtNew=NwtNew;
 									}
 								}
 								// Wetting front has not reached water table yet
