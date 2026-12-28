@@ -61,6 +61,7 @@ class Simulator
   double dt_rain;                 // Time step of rain
   double lmr_hour;                // Time tag of last measured rainfall 
   double begin_hour;              // Time tag of initial time
+  bool rainPending{false};        // Found rain file's interval has not started yet
   double met_hour;                // Time tag of last measured met
   double eti_hour;                // Time tag of last eti comp
   double GW_label;                // Label to check GW model run 

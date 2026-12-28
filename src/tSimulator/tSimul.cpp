@@ -143,7 +143,11 @@ void Simulator::initialize_simulation(tEvapoTrans *EvapoTrans, tSnowPack *SnowPa
 		lmr_hour = timer->getRainTime();     //Time tag of LAST measured rain hour
 		dt_rain  = timer->getRainDT();   
 		
-		//rainIn->NewRain(timer); //WR debug 01032024: this was effectively truncating the rainfall vector, shifting all values by one hour toward the initial runtime
+		// Load the first interval's rain (was commented out, so it was dropped).
+		// If the first file(s) are missing, rain stays 0 until the found file's interval.
+		rainPending = (count > 0);
+		if (!rainPending)
+			rainIn->NewRain(timer);
 		
 		if (simCtrl->Verbose_label == 'Y') {
 			Cout<<"\nNext rainfall input: "<<lmr_hour<<" hours in simulation."<<endl;
@@ -515,11 +519,16 @@ void Simulator::get_next_mrain(int mode)
 {  
 	begin_hour = timer->getCurrentTime(); 
 	
+	// A file found after a gap is applied once its own interval begins
+	if (rainPending && begin_hour > lmr_hour - dt_rain) {
+		rainIn->NewRain(timer);
+		rainPending = false;
+	}
+	
 	// NODE: Need to redefine lmr_hour -->
 	// In this implementation, it searches for the next rainfall file
-	// incrementing each time by dtRain. It is assumed that rainfall 
-	// for the next found file can be applied to ALL simulation periods 
-	// preceding the end of the interval of found rainfall input
+	// incrementing each time by dtRain. Rain is zero for the intervals
+	// of missing files.
 	if (lmr_hour < begin_hour && mode==AUTO_INPUT) { 
 		
 		timer->addRainTime();
@@ -543,7 +552,13 @@ void Simulator::get_next_mrain(int mode)
 		}
 		
 		lmr_hour = timer->getRainTime();
-		rainIn->NewRain(timer);
+		// Zero rain over missing intervals, was rainIn->NewRain(timer) in all cases
+		rainPending = (count > 0);
+		if (rainPending)
+			rainIn->NewRain();
+		else
+			rainIn->NewRain(timer);
+		count = 0;
 		
 		if (simCtrl->Verbose_label == 'Y') {
 			Cout<<"Next rainfall input: "<<lmr_hour<<" hours in simulation.\n";
