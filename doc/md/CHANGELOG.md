@@ -50,6 +50,7 @@ All notable changes to this project are documented in this file. Each entry is a
 * **Missing Data in the Sheltering DEM:** With `OPTRADSHELT` 1-3, nodata cells in `DEMFILE` were used as elevations, which gave wrong horizon angles and a sky view factor near zero at nodes along the edge of a clipped DEM. Nodata cells are now skipped. Nodes with no DEM data are not sheltered, and a warning gives their number.
 * **Long `DEMFILE` Paths:** `DEMFILE` paths of 50 characters or more overflowed a fixed-size buffer and corrupted memory. The limit is now about 200 characters, as for other input files.
 * **Input Grids That End North of the Basin's Southern Edge:** Nodes south of an input grid were given values from its northern edge.
+* **Dynamic Land Use Grids at the Start of a Run:** With `OPTLANDUSE = 1`, grids dated before `STARTDATE` or after the end of the run were ignored. If the first grid found was dated after `STARTDATE`, which is common after a restart, the land use table value was used for part of the run. The grids on either side of the run are now used, and if there is no earlier grid the first one applies from the start.
 
 ### Changed & Refactored
 * **Missing Rain Gauge Data:** Missing gauge rainfall (blank, negative, or 9999 and above) was filled with the previous valid value without a warning. The run now stops at startup and reports the first missing time.
