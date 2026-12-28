@@ -103,8 +103,8 @@ public:
   //physical routines
   void computeSub();
   void computeUnload();
-  void updateRipeSnowPack();
-  void updateSolidSnowPack();
+  void updateRipeSnowPack(double);
+  void updateSolidSnowPack(double);
 
   //EB functions
 
@@ -192,8 +192,7 @@ protected:
   double acoefficient; //
   double Lm; // unloading
   double airTempK; //
-  double packSnowRate, packRainRate; //snow (incl. canopy unload) and rain reaching the pack (mm/hr)
-  double snCatchRate; //snowfall caught by the canopy, cell average (mm/hr)
+  double effPrecip; //
 
 
     //density parameters

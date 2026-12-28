@@ -497,9 +497,7 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
         Uerr = 0.0;
 
         snUnload = 0.0;
-        snCatchRate = 0.0;
         canWE = cNode->getIntSWE();
-        snCanWE = canWE; // was only set at canopy nodes, so others used the previous node's value (HILLALBOPT = 2). CJC2026
 
         //No Snow on ground and canopy and not snowing
         if ((snWE <= 1e-4) && (rain * snowFracCalc() <= 5e-2) && rholiqkg * cmtonaught * (cNode->getIntSWE()) < 1e-3) {
@@ -567,33 +565,11 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 cNode->setNetPrecipitation(rain);
             }
 
-            // The ground energy balance does not run under snow, so clear its outputs here. CJC2026
-            cNode->setNetRad(0.0);
-            cNode->setGFlux(0.0);
-            cNode->setHFlux(0.0);
-            cNode->setLFlux(0.0);
-            cNode->setLongRadIn(0.0);
-            cNode->setLongRadOut(0.0);
-            cNode->setShortAbsbVeg(0.0);
-            cNode->setShortAbsbSoi(0.0);
-            cNode->setSnLHF(0.0);
-            cNode->setSnSHF(0.0);
-            cNode->setSnPHF(0.0);
-            cNode->setSnGHF(0.0);
-            cNode->setSnRLin(0.0);
-            cNode->setSnRLout(0.0);
-            cNode->setSnRSin(0.0);
-
-            // Missing IS: write modeled shortwave to the node. New and vanishing packs skip
-            // snowEB(), which left the 9999.99 placeholder in the outputs. CJC2026
-            if (tsOption < 2) inShortWaveSn(cNode);
-
             precip = cNode->getNetPrecipitation(); //units in mm/hr
-            // Unloaded canopy snow (a depth, cm/step -> mm/hr) reaches the pack as snow.
-            // Was added to precip before the phase split, so warm unloading became rain. CJC2026
-            // The canopy catches only snowfall, so add its catch back to get the rain. CJC2026
-            packRainRate = (precip + snCatchRate) * (1.0 - snowFracCalc());
-            packSnowRate = precip - packRainRate + snUnload * ctom / timeSteph;
+            // snUnload is the canopy snow unloaded over this step [cm], a depth,
+            // while precip is a rate [mm/hr] that the mass updates below turn
+            // back into a depth via *timeSteps/3600. CJC2026
+            precip += snUnload * ctom / timeSteph; // cm/step -> mm/hr
 
             // Here precip is being set by net precipitation which is set from callSnowIntercept
             // and represents throughfall + unloaded snow  from snow interception (so scaled by coeffV) and precipitation
@@ -604,10 +580,10 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
             // in order to calculate the new snow depth.
 
             // Calculate Incoming Mass (temporary variables)
-            // rates are in mm/hr, so scale by the timestep (hr) to get
+            // precip is a rate in mm/hr, so scale by the timestep (hr) to get
             // the depth arriving this step, then convert mm to m (0.001). CJC2026
-            double newSnowM = packSnowRate * timeSteph * 0.001;
-            double newRainM = packRainRate * timeSteph * 0.001;
+            double newSnowM = (precip * snowFracCalc()) * timeSteph * 0.001;
+            double newRainM = (precip * (1.0 - snowFracCalc())) * timeSteph * 0.001;
 
             // Calculate projected Mass States
             // Approximation of what the pack will look like after this timestep.
@@ -655,15 +631,13 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 vegHeight = coeffH;
             }
 
-            if (snWE < 1e-5) {
+            if (airTemp > 0.0) {
+                snTempC = 0.0;
+            } else {
+                snTempC = airTemp;
+            }
 
-                // New pack starts at air temperature (capped at 0C). Existing packs keep
-                // their own; was set above for both, resetting their cold content. CJC2026
-                if (airTemp > 0.0) {
-                    snTempC = 0.0;
-                } else {
-                    snTempC = airTemp;
-                }
+            if (snWE < 1e-5) {
 
                 //no precipitation heat flux, as it is totally accounted for in the snow pack energy
                 //   initialization
@@ -677,11 +651,11 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 // evaporate liquid from ripe pack snWE +=
                 // note evaporation/sublimation flux can be negative or positive, with latter representing condensation/deposition
                 if (snTempC == 0.0) {
-                    updateRipeSnowPack();
+                    updateRipeSnowPack(precip);
                 }
                     //sublimate solid from frozen pack
                 else {
-                    updateSolidSnowPack();
+                    updateSolidSnowPack(precip);
                 }
 
                 snWE = iceWE + liqWE; // unit in meters here
@@ -727,8 +701,7 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 }
 
                 //initialize and record energy balance
-                // iceWE is a water equivalent, so mass uses rholiqkg. Was rhoicekg. CJC2026
-                Utot = dUint = iceWE * rholiqkg * cpicekJ * snTempC
+                Utot = dUint = iceWE * rhoicekg * cpicekJ * snTempC // Changed to use rhoicekg CJC 2020
                                + liqWE * rholiqkg * latFreezekJ;
 
             } else {
@@ -739,20 +712,19 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 //reset crust age if snowing out
                 // albResetThresh is a depth (mm) but precip is a rate (mm/hr),
                 // so scale by the timestep (hr) to compare fresh-snow depth this
-                // step against the threshold. Unloaded canopy snow is aged, so it
-                // does not count. CJC2026
-                if ((precip - packRainRate) * timeSteph > albResetThresh) {
+                // step against the threshold. CJC2026
+                if (precip * snowFracCalc() * timeSteph > albResetThresh) {
                     crustAge = 0.0;
                 }
 
                 //snowMB
                 //ripe pack -- evaporate water
                 if (snTempC == 0.0) {
-                    updateRipeSnowPack();
+                    updateRipeSnowPack(precip);
                 }
                     //sublimate solid from frozen pack
                 else {
-                    updateSolidSnowPack();
+                    updateSolidSnowPack(precip);
                 }
 
                 snWE = iceWE + liqWE;// unit in meters here
@@ -779,9 +751,8 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 } else {
 
                     //find initial state of energy
-                    // iceWE is a water equivalent, so mass uses rholiqkg. Was rhoicekg. CJC2026
-                    Utot = Utotold = iceWE * rholiqkg * cpicekJ * snTempC + liqWE * rholiqkg *
-                                                                            latFreezekJ;
+                    Utot = Utotold = iceWE * rhoicekg * cpicekJ * snTempC + liqWE * rholiqkg *
+                                                                            latFreezekJ; // I am pretty sure this should be rhoicekg CJC 2020
                     //adjust albedo for age
                     albedo = agingAlbedo();
 
@@ -800,9 +771,12 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
 
                         iceWE = snWE;
 
-                        // Was Usn/(cpicekJ*rhoicekg*0.1) for iceWE < 0.1 m (THM 2012), which lost
-                        // cold content; snowEB now keeps thin packs stable instead. CJC2026
-                        iceTempC = Usn / (cpicekJ * rholiqkg * snWE);
+                        //calculate sn temperature, modified THM 2012
+                        if (iceWE < 0.1 && iceWE > 0) {
+                            iceTempC = Usn / (cpicekJ * rhoicekg * 0.1);
+                        } else {
+                            iceTempC = Usn / (cpicekJ * rhoicekg * snWE);
+                        }
 
                         //adjust to minimum snow temperature
                         //	RMK: THIS IS A KLUGE THAT IS NECESSARY B/C OF THE
@@ -869,9 +843,8 @@ void tSnowPack::callSnowPack(tIntercept *Intercept, int flag) {
                 }//end -- snow left after initial mass decrement
             }//end -- existing pack at beginning of time step
 
-            //make sure that we still have snow. Same cutoff as the new-pack check above: packs
-            // between the two (was 5e-6) skipped the energy balance and never melted. CJC2026
-            if (snWE < 1e-5) {
+            //make sure that we still have snow
+            if (snWE <= 5e-6) {
                 liqRoute += snWE;
                 snWE = 0.0;
                 liqWE = 0.0;
@@ -979,8 +952,12 @@ void tSnowPack::callSnowIntercept(tCNode *node, tIntercept *interceptModel, int 
         }
 
 
-        // Set surface and soil to snow temp; callSnowPack() clears the ground fluxes
-        // that EvapPenmanMonteith() just set (was cleared here previously) CJC2026
+        // Set ground element-scale fluxes to zero and surface and soil to snow temp
+        node->setNetRad(0.0);
+        node->setGFlux(0.0);
+        node->setHFlux(0.0);
+        node->setLFlux(0.0);
+        node->setLongRadOut(0.0);
         node->setSurfTemp(node->getSnTempC()); //assume surface temp == snow temp, note if snWE < 1e-4 snow intercept should not be called
         node->setSoilTemp(node->getSnTempC()); //this should be updated with n-layer snow model
 
@@ -1027,17 +1004,11 @@ void tSnowPack::callSnowIntercept(tCNode *node, tIntercept *interceptModel, int 
         // arriving this timestep, and the intercepted mass must be converted
         // back to a rate when debited from throughfall (netPrecipitation is
         // consumed as mm/hr downstream). CJC2026
-        // Only snowfall is intercepted, rain falls through. Was all precip, which stored
-        // rain as canopy snow: exp(-(precip * timeSteph) / Imax). CJC2026
-        if (Imax > 0.0)
-            Isnow = 0.7 * (Imax - Iold) * (1 - exp(-(precip * snowFracCalc() * timeSteph) / Imax));
-        else
-            Isnow = 0.0;
+        Isnow = 0.7 * (Imax - Iold) * (1 - exp(-(precip * timeSteph) / Imax));
         I = Iold + Isnow;
 
         //precip minus intercepted snow (i.e. throughfall), kept as a rate (mm/hr)
         throughfall = precip - Isnow / timeSteph;
-        snCatchRate = coeffV * Isnow / timeSteph; // cell-average, used to split rain/snow at the pack
 
         //if there was old snow, sublimate and unload
         if (Iold > 0.0 && flag) {
@@ -1105,11 +1076,12 @@ void tSnowPack::callSnowIntercept(tCNode *node, tIntercept *interceptModel, int 
 **
 ****************************************************************************/
 
-void tSnowPack::updateRipeSnowPack() {
+void tSnowPack::updateRipeSnowPack(double precip) {
     //liq WE update
     snEvap = latentHFCalc(resFactCalc()) * timeSteps /
              (rholiqkg * latVapkJ); // units should be in meters
-    liqWE += cmtonaught * (mtoc * packRainRate) * timeSteps / 3600;
+    liqWE += cmtonaught * ((mtoc * precip) * (1 - snowFracCalc())) * timeSteps /
+             3600; // Removed snUnload term CJC2020
 
     if (liqWE + snEvap <= 0) {
         // Demand exceeds available liquid: actual evaporation is the whole
@@ -1121,20 +1093,21 @@ void tSnowPack::updateRipeSnowPack() {
     }
 
     //solid WE update
-    iceWE += cmtonaught * (mtoc * packSnowRate) * timeSteps / 3600;
+    iceWE += cmtonaught * (mtoc * (precip * snowFracCalc())) * timeSteps / 3600;
     snSub = 0.0; // No sublimation occurs CJC2020
 }
 
-void tSnowPack::updateSolidSnowPack() {
+void tSnowPack::updateSolidSnowPack(double precip) {
     //liq WE update
-    liqWE += cmtonaught * (mtoc * packRainRate) * timeSteps / 3600;
+    liqWE += cmtonaught * (mtoc * (precip * (1 - snowFracCalc()))) * timeSteps /
+             3600; // Removed snUnload term CJC2020
     snEvap = 0.0; // No evaporation occurs CJC2020
 
 
     //ice WE update
     snSub = latentHFCalc(resFactCalc()) * timeSteps /
             (rholiqkg * latSubkJ);// units should be in meters
-    iceWE += cmtonaught * (mtoc * packSnowRate) * timeSteps / 3600;
+    iceWE += cmtonaught * (mtoc * (precip * snowFracCalc())) * timeSteps / 3600;
 
     if (iceWE + snSub <= 0) {
         // Demand exceeds available ice: actual sublimation is the whole
@@ -1608,8 +1581,7 @@ double tSnowPack::snowFracCalc() {
 //
 //			tSnowPack::precipitationHFCalc()
 //			
-//	  Finds the sensible heat advected into the pack from precipitation.
-//	  Latent heat is already in the pack energy (see snowEB call).
+//	  Finds the amount of energy advected into the pack from precipitation.
 //	  It has two cases:
 //
 //		Ta > 0	  ==>	Tsol = 0,   Tliq = Ta
@@ -1625,19 +1597,26 @@ double tSnowPack::snowFracCalc() {
 //------------------------------------------------------------------------------
 
 double tSnowPack::precipitationHFCalc() {
-    // Use precip reaching the pack, was gross rain + canopy unload. CJC2026
-    snPrec = packSnowRate * mtoc; //convert from mm to cm
-    liqPrec = packRainRate * mtoc; //convert from mm to cm
+    double phf = 0;
+    double frac;
 
-    double snowTempC = std::min(airTemp, 0.0);
-    double rainTempC = std::max(airTemp, 0.0);
+    //  frac = snowFracCalc();
+    // snUnload is the canopy snow unloaded over this step [cm], a depth, while
+    // rain is a rate [mm/hr] and the /3600 below treats the sum as a per-hour
+    // depth, so the unloaded snow has to be expressed as a rate as well. CJC2026
+    double unloadRate = ctom * snUnload / timeSteph; // cm/step to mm/hr
+    snPrec = (snowFracCalc() * (rain + unloadRate)) * mtoc; //convert from mm to cm
+    liqPrec = ((1 - snowFracCalc()) * (rain + unloadRate)) * mtoc; //convert from mm to cm
 
-    // Utotold already counts this step's snow at pack temperature and its rain as 0C
-    // liquid (latent heat included), so add only the remaining sensible heat. CJC2026
-    // Was: Ta > 0:  liqPrec*(latFreezekJ + Ta*cpwaterkJ)
-    //      Ta <= 0: snPrec*Ta*cpicekJ + liqPrec*latFreezekJ
-    double phf = cmtonaught * rholiqkg * (snPrec * cpicekJ * (snowTempC - snTempC) +
-                                          liqPrec * cpwaterkJ * rainTempC) / 3600;
+    if (airTemp > 0) {
+        // snPrec term is zero (ice assumed to be at 0C on arrival)
+        phf = (cmtonaught * liqPrec * rholiqkg * (latFreezekJ + airTemp * cpwaterkJ)) / 3600;
+
+    } else {
+        phf = (cmtonaught * snPrec * airTemp * rholiqkg * cpicekJ +
+               cmtonaught * liqPrec * rholiqkg * latFreezekJ) / 3600;
+
+    }
 
     return phf;
 }
@@ -1696,9 +1675,7 @@ double tSnowPack::resFactCalc() {
     double rf, ra;
     double vegHeight, vegFrac, vegBare;
     double zm, zom, zov, d, rav, ras;
-    // Critical Richardson number, must exceed Ri_u below. Was 0.1, which Ri_u passed for
-    // vegetation over ~0.1 m, so tall canopies got no stable correction. CJC2026
-    double Ri_cr = 0.2;
+	double Ri_cr = 0.1;  // Critical Richardson number, 0.2 is the most aggresive
 
     windSpeedC = (windSpeed == 0.0 || fabs(windSpeed - 9999.99) < 1e-3) ? 0.01 : windSpeed;
 
@@ -1752,7 +1729,7 @@ double tSnowPack::resFactCalc() {
     // If snow depth exceeds 2 m, zm_eff becomes negative or zero, which is non-physical.
     // Clamp to minimum of 0.1 m to preserve numerical stability in RiB calculation.
     double zm_eff = std::max(0.1, 2.0 - snDepthm);
-    double z0 = snRoughness;    // Snow surface, where Ts applies. Was 0.123 * vegHeight. CJC2026
+    double z0 = 0.123 * vegHeight;    // Roughness length, same as zom above
 
     // Considering atmospheric stability, Andreadis et al. (2009), JB2025 @ASU
     // https://doi.org/10.1029/2008WR007042
@@ -1822,12 +1799,15 @@ double tSnowPack::resFactCalc() {
 
 void tSnowPack::computeSub() {
 
-    // Incident shortwave at the canopy: observed if available, otherwise modeled.
-    // Was always inShortR, which is the 9999.99 placeholder when IS is missing. CJC2026
-    double canShortR = (tsOption > 1) ? inShortR : inShortWaveCan();
+    //compute incoming shortwave radiation
+    // inShortR = inShortWaveCan();// Currently commented out since inShortWaveCan is non-functional.
+    // InshortR was being set to zero here, because Isw = Iv * (1.0 - albedo), and Iv was zero. Also not clear if InShortR
+    // was properly being reset as it's replaced by Isw which is consists of multiple components that need to be further evaluated.
+    // Lastly it appears that albedo is already called below, making this redundant  Isw = Iv * (1.0 - albedo). This function
+    // needs to be refactored or maybe deprecated.
 
     //compute effective incident shortwave radiation on snow crystal
-    Sp = PI * (iceRad * iceRad) * (1 - albedo) * canShortR;//check units--check (W)//WR debug change 0.8 to albedo
+    Sp = PI * (iceRad * iceRad) * (1 - albedo) * inShortR;//check units--check (W)//WR debug change 0.8 to albedo
 
     //Find coefficient for changing windspeed
     acoefficient = beta * coeffLAI;
@@ -2073,8 +2053,8 @@ double tSnowPack::inShortWaveCan() {
     double v, cosi, scover;
     double RadGlobClr;
 
-    // WR refactor 8-31-2023 this is a almost the same as inShortWave, but returns the incident flux before
-    // accounting for albedo and optical transmission through the canopy. There is
+    // WR refactor 8-31-2023 this is a almost the same as inShortWave, but returns Isw before
+    // accounting for the effects of optical transmission through the canopy. There is
     // certainly a cleaner way to do this, but for now this will have to do. Note this was originally in tSnowIntercept
     // which was removed because it was mostly redundant. See original tSnowIntercept code/documentation for information
     // on the original intent of this function.
@@ -2202,8 +2182,11 @@ double tSnowPack::inShortWaveCan() {
             Ir = 0.0;
             Is = Is;
         }
-        // computeSub() applies the albedo. Was Isw = Iv * (1.0 - albedo), which would apply it twice. CJC2026
-        Isw = Is;
+        Iv = Is; // added 6/3/2024 otherwise function returns zero, but still not fixed since it called in computeSub which
+        // then also factors for albedo. So maybe line below needs to be commented out?
+
+        // Account for albedo
+        Isw = Iv * (1.0 - albedo);
 
     } //end -- alphaD > 0
     else {
@@ -2224,7 +2207,7 @@ double tSnowPack::inShortWaveCan() {
 
 double tSnowPack::emmisSn() {
 
-    double emiss = 0.97; // was 0.9, with incoming longwave fully absorbed. CJC2026
+    double emiss = 0.9;
     return emiss;
 }
 
@@ -2255,15 +2238,13 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
     double sigma(5.67e-8);
     double v1;
 
-    // Sky view for outgoing longwave, matches inLongWave(). Was skipped for option 0. CJC2026
-    if (shelterOption < 3)
+    if (shelterOption > 0 && shelterOption < 3)
         v1 = shelterFactorGlobal;
     else
         v1 = 1;
 
-    //convert temperature; surface is at 0C if the pack holds liquid, as in H and L
-    double surfTempC = (liqWE > 1e-5) ? 0.0 : snTempC;
-    snTempK = CtoK(surfTempC);
+    //convert temperature
+    snTempK = CtoK(snTempC);
 
     //set up resistance
     resFact = resFactCalc();
@@ -2277,34 +2258,25 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
 
     //atmospheric heat flux
     RSin = naughttokilo * inShortWaveSn(node); // AJR2008, SKY2008Snow
-    // Canopy hides part of the sky (same fraction that shades shortwave) and emits at air
-    // temperature. Was RLin = naughttokilo * inLongWave(node), sky only. CJC2026
-    double canopyFrac = coeffV * (1.0 - exp((coeffKt - 1) * coeffLAI));
-    double airTK = CtoK(airTemp);
-    RLin = naughttokilo * emmisSn() * ((1.0 - canopyFrac) * inLongWave(node)
-                                       + canopyFrac * v1 * sigma * (airTK*airTK*airTK*airTK));
+    RLin = naughttokilo * inLongWave(node); // AJR2008, SKY2008Snow
     RLout = -naughttokilo * v1 * emmisSn() * sigma * (snTempK*snTempK*snTempK*snTempK);
 
-    // Evaluate H and RLout at the end-of-step temperature (linearized backward Euler) so
-    // thin packs stay stable. L stays explicit to match the sublimated mass. CJC2026
-    // Was explicit: Utot += (H + Rn + L + Prec + G) * timeSteps
-    G = 0;
-    double heatCap = snWE * rholiqkg * cpicekJ;     // kJ/m^2/K
-    double dHdT = rhoAir * cpairkJ * resFact;       // -dH/dT, kW/m^2/K
-    double dRLdT = -4.0 * RLout / snTempK;          // -dRLout/dT, kW/m^2/K
-    double Unew = Utot + (H + L + Prec + G + RSin + RLin + RLout
-                          + (dHdT + dRLdT) * surfTempC) * timeSteps; // with surface at 0C
-    double newTempC = (Unew < 0.0) ? Unew / (heatCap + (dHdT + dRLdT) * timeSteps) : 0.0;
-    H -= dHdT * (newTempC - surfTempC);
-    RLout -= dRLdT * (newTempC - surfTempC);
 
     //set up for output
     inShortR = kilotonaught * RSin;
     inLongR = kilotonaught * RLin;
     outLongR = kilotonaught * RLout;
 
-    // Set the snow fluxes [W/m^2, positive toward the pack]; callSnowPack() has already
-    // cleared the non-snow fluxes (was cleared here, without NetRad and GFlux previously) CJC2026
+    // SKY2008Snow, AJR 2008
+    //	Set the non-snow fluxes to zero
+    node->setHFlux(0.0);
+    node->setLFlux(0.0);
+    node->setLongRadIn(0.0);
+    node->setLongRadOut(0.0);
+    node->setShortAbsbVeg(0.0);
+    node->setShortAbsbSoi(0.0);
+
+    // Set the snow fluxes
     node->setSnLHF(L * kilotonaught);
     node->setSnSHF(H * kilotonaught);
     node->setSnPHF(Prec * kilotonaught);
@@ -2315,6 +2287,7 @@ void tSnowPack::snowEB(int nodeID, tCNode *node) {
 
 
     Rn = RSin + RLin + RLout;
+    G = 0;
 
     //calculate total dU over given timestep
     dUint = (H + Rn + L + Prec + G) * timeSteps; // Changed *3600 to *timeSteps CJC2020
