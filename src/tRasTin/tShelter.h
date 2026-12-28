@@ -57,7 +57,7 @@ public:
   ~tShelter();
   
 
-  char GridInPath[50]; //file pathname of DEM
+  char GridInPath[kMaxNameSize]; //file pathname of DEM. Was: [50], which longer paths overflowed
   double angleDiv; //angle by which we divide 360 degrees
   double horAngle;
   double maxTan, tempTan;
