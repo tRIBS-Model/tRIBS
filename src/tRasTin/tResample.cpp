@@ -1580,7 +1580,7 @@ int vCell::getBoxYs(double y)
 		cout<<"\t y = "<<y<<";  YMaxGrid\t= "<<base->coorYG[0]<<endl;
 		cout<<"\tThe vertex is now assumed to fall on the grid boundary"<<endl; 
 		
-		if (y > base->coorXG[0]) // Falls out on the NORTH side of the grid 
+		if (y > base->coorYG[0]) // Falls out on the NORTH side of the grid. Was: y > coorXG[0]
 			ki = 0;
 		else 
 			ki = range-1;
