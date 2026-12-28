@@ -50,7 +50,6 @@ public:
   void InitializeGauge();
   void readGaugeStat(char *);
   void readGaugeData(int);
-  void robustNess(double*, int);
   void assignStationToNode();
   void callRainGauge(tRunTimer *);
   void setToNode();

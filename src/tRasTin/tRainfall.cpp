@@ -523,7 +523,7 @@ void tRainfall::readGaugeStat(char *stationfile)
 **      Month (int)    Month (1-12)
 **      Day   (int)    Day of month
 **      Hour  (int)    Hour of day
-**      Rain  (double) Rainfall rate in mm/hr; values <0 or >200 flagged as NO_DATA (9999.99)
+**      Rain  (double) Rainfall rate in mm/hr; the run stops at blank, <0, or >=9999 (missing) values
 **
 ***************************************************************************/
 void tRainfall::readGaugeData(int num)
@@ -606,6 +606,9 @@ void tRainfall::readGaugeData(int num)
 	int numTimes = static_cast<int>(rows.size());
 	std::vector<int>    Year(numTimes), Month(numTimes), Day(numTimes), Hour(numTimes);
 	std::vector<double> Rain(numTimes);
+	int numHigh = 0, numMiss = 0, firstMiss = 0;
+	int usedSteps = static_cast<int>(std::ceil(timer->getEndTime() / rainDt)); // rows this run reads
+	double maxHigh = 0.0;
 
 	for (int count = 0; count < numTimes; count++) {
 		std::istringstream ss(rows[count]);
@@ -616,8 +619,17 @@ void tRainfall::readGaugeData(int num)
 		std::getline(ss, token, ','); Day[count]   = std::stoi(token);
 		std::getline(ss, token, ','); Hour[count]  = std::stoi(token);
 		std::getline(ss, token, ',');
-		double tempo = std::stod(token);
-		Rain[count] = (tempo < 0 || tempo > 200) ? 9999.99 : tempo;
+		char *endNum = nullptr;
+		double tempo = std::strtod(token.c_str(), &endNum);
+		// Missing values stop the run below, was (tempo < 0 || tempo > 200) ? 9999.99 : tempo
+		bool missing = (endNum == token.c_str()) || !(tempo >= 0.0 && tempo < 9999.0);
+		if (missing && count < usedSteps && numMiss++ == 0)
+			firstMiss = count;
+		Rain[count] = missing ? 9999.99 : tempo;
+		if (tempo > 200.0 && tempo < 9999.0) {
+			numHigh++;
+			maxHigh = std::max(maxHigh, tempo);
+		}
 
 		if (count > 0 && rainDt >= 1.0) {
 			int expected_yr = Year[count-1], expected_mo = Month[count-1];
@@ -651,43 +663,26 @@ void tRainfall::readGaugeData(int num)
 		}
 	}
 
-	robustNess(Rain.data(), numTimes);
+	if (numHigh > 0)
+		Cout<<"\nWarning: "<<numHigh<<" rainfall rate(s) above 200 mm/hr in '"<<fileName
+			<<"' (max "<<maxHigh<<"). Values are used as given."<<endl;
+
+	// Gauge records must be continuous, was robustNess() filling gaps with the previous value
+	if (numMiss > 0) {
+		std::cerr << "\n\nFATAL ERROR in " << fileName << std::endl;
+		std::cerr << numMiss << " missing rainfall value(s) in the simulation period. First: "
+		          << Year[firstMiss] << "/" << Month[firstMiss] << "/" << Day[firstMiss]
+		          << " " << Hour[firstMiss] << ":00 (data row " << startIdx + firstMiss + 1 << ")" << std::endl;
+		std::cerr << "Rain gauge data must be continuous. Fill the gaps before running." << std::endl;
+		std::cerr << "Exiting Program...\n\n" << std::endl;
+		exit(1);
+	}
 
 	rainGauges[num].setYear(Year);
 	rainGauges[num].setMonth(Month);
 	rainGauges[num].setDay(Day);
 	rainGauges[num].setHour(Hour);
 	rainGauges[num].setRain(Rain);
-}
-
-/***************************************************************************
-**
-** tRainfall::robustNess() Function
-**
-** This function is used to check variables for NO_DATA flag = 9999.99
-** It searches the double array forward and backwards, substituting the
-** NO_DATA value with the previously read valid entry.
-**
-***************************************************************************/
-void tRainfall::robustNess(double *variable, int size) 
-{
-	double lastStored = 9999.99;
-	double firstStored = 9999.99;
-	
-	for (int ct=0;ct<size;ct++) {
-		if (fabs(variable[ct]-9999.99) > 1.0E-3)
-			lastStored = variable[ct];   
-		if (fabs(variable[ct]-9999.99) < 1.0E-3)
-			variable[ct] = lastStored; 
-	}  
-	
-	for (int dt=size-1;dt>=0;dt--) {
-		if (fabs(variable[dt]-9999.99) > 1.0E-3)
-			firstStored = variable[dt];
-		if (fabs(variable[dt]-9999.99) < 1.0E-3)
-			variable[dt] = firstStored;
-	}
-	return;
 }
 
 /***************************************************************************
