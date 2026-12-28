@@ -15,6 +15,9 @@
 
 #include "src/tRasTin/tRainfall.h"
 #include "src/Headers/globalIO.h"
+#ifdef PARALLEL_TRIBS
+#include "src/tParallel/tParallel.h"
+#endif
 
 //=========================================================================
 //
@@ -78,6 +81,8 @@ void tRainfall::SetRainVariables(tInputFile &inFile)
 		Cout<<"Rainfall File Extension: \t"<<extension<<endl;
 		Cout<<"Missing Rainfall Grids: \t"
 			<<(optMissingRain ? "Zero rain" : "Stop the run")<<endl;
+		if (optMissingRain == 0)
+			CheckRainGrids(timer);
 		NewRain();
 	}
 	else if (rainfallType == 2) {
@@ -196,6 +201,50 @@ int tRainfall::Compose_In_Mrain_Name(tRunTimer *t)
 	else {
 		infile.close();
 		return 1;
+	}
+}
+
+/***************************************************************************
+**
+**  tRainfall::CheckRainGrids(tRunTimer *t)
+**
+**  Stops at startup if any rainfall grid the run needs is missing
+**  (OPTMISSINGRAIN = 0). Only file names are checked, not contents.
+**
+***************************************************************************/
+void tRainfall::CheckRainGrids(tRunTimer *t)
+{
+	const int maxListed = 10;
+	int total = 0, missing = 0;
+	
+#ifdef PARALLEL_TRIBS
+	if (tParallel::isMaster())  // One process checks, to spare shared file systems
+#endif
+	{
+		// Step the rain date through the run, then restore it
+		const int mi = t->minuteRn, hr = t->hourRn, dy = t->dayRn, mo = t->monthRn, yr = t->yearRn;
+		double time = t->getRainTime();
+		while (time - t->dtRain < t->getEndTime()) {
+			total++;
+			if (!Compose_In_Mrain_Name(t) && ++missing <= maxListed)
+				Cout<<"\nMissing rainfall file: "<<mrainfileIn;
+			time += t->dtRain;
+			t->correctCalendarTime(time, t->dtRain, &t->minuteRn, &t->hourRn,
+								   &t->dayRn, &t->monthRn, &t->yearRn);
+		}
+		t->minuteRn = mi; t->hourRn = hr; t->dayRn = dy; t->monthRn = mo; t->yearRn = yr;
+	}
+#ifdef PARALLEL_TRIBS
+	tParallel::broadcast(&missing, 1);
+#endif
+	
+	if (missing > 0) {
+		if (missing > maxListed)
+			Cout<<"\n... and "<<missing - maxListed<<" more";
+		Cout<<"\n\nError: "<<missing<<" of "<<total<<" rainfall files were not found."<<endl;
+		Cout<<"Set OPTMISSINGRAIN to 1 to use zero rain where files are missing."<<endl;
+		Cout<<"Exiting Program...\n\n"<<endl;
+		exit(2);
 	}
 }
 

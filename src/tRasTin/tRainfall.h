@@ -46,6 +46,7 @@ public:
   void NewRain(double);
 
   void NewRain(tRunTimer *);
+  void CheckRainGrids(tRunTimer *);
   void LoadRainGrid(tRunTimer *);
   void ReportMissingGrids();
   void NewRainData(int time, tRunTimer *timer); // CJC2025 Add tRunTimer to function elcaration for data validation
