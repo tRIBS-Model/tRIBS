@@ -2877,7 +2877,7 @@ void tHydroModel::ComputeFluxesNodes1D()
             DtoBedrock = cnorg->getBedrockDepth(); //SMM - 09232008
 				if (thisWTElevation > nextWTElevation &&
 					cnorg->getNwtOld()  <= DtoBedrock &&
-					cndest->getNwtOld() <= DtoBedrock) {
+					cndest->getNwtOld() <= cndest->getBedrockDepth()) { // Was: <= DtoBedrock (origin's)
 
 					slp = (thisWTElevation - nextWTElevation)/ce->getLength();
 					if (WTSlope < slp) {
@@ -3030,7 +3030,7 @@ void tHydroModel::ComputeFluxesEdgesND()
          DtoBedrock = cnorg->getBedrockDepth(); //SMM - 09232008
 			if (thisWTElevation > nextWTElevation &&
 				cnorg->getNwtOld() <= DtoBedrock &&
-				cndest->getNwtOld() <= DtoBedrock) {
+				cndest->getNwtOld() <= cndest->getBedrockDepth()) { // Was: <= DtoBedrock (origin's)
 
 				// Giuseppe 2016 - Begin changes to allow reading soil properties from grids
                 //soilPtr->setSoilPtr( cnorg->getSoilID() );
