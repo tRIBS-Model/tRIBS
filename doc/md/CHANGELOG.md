@@ -44,6 +44,12 @@ All notable changes to this project are documented in this file. Each entry is a
 * **Missing Rainfall Grids:** With the old `-A` option, intervals with a missing rainfall grid were given the rain of the next available file, so that rain was counted more than once. With `OPTMISSINGRAIN = 1`, which replaces `-A`, they have zero rain.
 * **High Rainfall Rates:** Gauge rates above 200 mm/hr were treated as missing and replaced by the previous value, and gridded rates above 250 mm/hr were set to zero. Both are now used as given, with a warning.
 * **Soil Heat Flux With Sub-Hourly Rainfall:** With `OPTSNOW = 1` and `RAININTRVL` shorter than `METSTEP`, the surface energy balance ran every rainfall interval, but its ground heat flux and soil temperature used `METSTEP`.
+* **Groundwater Flow Near Bedrock:** Lateral groundwater flow into a neighboring node was blocked when that node's water table was deeper than the bedrock of the node the water came from. It is now compared with the neighbor's own bedrock depth.
+* **Water Created When a Wetting Front Reached the Water Table:** When a surface-saturated wetting front met the water table, during a storm or as groundwater rose, the soil column was set to saturated even if it did not hold enough water.
+* **Lateral Unsaturated Flow on Restart:** Restart files did not include the lateral unsaturated outflow (`Qpout`) of each node, so a restart during a storm changed soil moisture and water table depths, mainly with `Au` greater than 1.
+* **Missing Data in the Sheltering DEM:** With `OPTRADSHELT` 1-3, nodata cells in `DEMFILE` were used as elevations, which gave wrong horizon angles and a sky view factor near zero at nodes along the edge of a clipped DEM. Nodata cells are now skipped. Nodes with no DEM data are not sheltered, and a warning gives their number.
+* **Long `DEMFILE` Paths:** `DEMFILE` paths of 50 characters or more overflowed a fixed-size buffer and corrupted memory. The limit is now about 200 characters, as for other input files.
+* **Input Grids That End North of the Basin's Southern Edge:** Nodes south of an input grid were given values from its northern edge.
 
 ### Changed & Refactored
 * **Missing Rain Gauge Data:** Missing gauge rainfall (blank, negative, or 9999 and above) was filled with the previous valid value without a warning. The run now stops at startup and reports the first missing time.
