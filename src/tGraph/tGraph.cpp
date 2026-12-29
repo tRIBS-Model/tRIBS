@@ -1859,7 +1859,7 @@ void tGraph::sendInitial() {
 
   int dsizeN = 0;
   for (int i = 0; i < numGlobalPart; i++) {
-    dsizeN = 2 * localFlux[i].size() + 2 * upFlow[i].size();
+    dsizeN = 3 * localFlux[i].size() + 3 * upFlow[i].size();
     if (dsizeN > 0) {
       double* ndata = new double[dsizeN];
       std::set<tCNode*>::iterator il;
@@ -1870,6 +1870,7 @@ void tGraph::sendInitial() {
         double vArea = (*il)->getVArea();
         ndata[d++] = static_cast<double>(soilID);//*(reinterpret_cast<double*>(&soilID)); //WR debug converts int pointer to double pointer and derefs as double--possible source undefined behavior
         ndata[d++] = vArea;
+        ndata[d++] = (*il)->getBedrockDepth(); // for the neighbor check in ComputeFluxesEdgesND
       }
 
       for (il = upFlow[i].begin(); il != upFlow[i].end(); ++il) {
@@ -1877,6 +1878,7 @@ void tGraph::sendInitial() {
         double vArea = (*il)->getVArea();
         ndata[d++] = static_cast<double>(soilID);//*(reinterpret_cast<double*>(&soilID));//WR debug converts int pointer to double pointer and derefs as double--possible source undefined behavior
         ndata[d++] = vArea;
+        ndata[d++] = (*il)->getBedrockDepth(); // for the neighbor check in ComputeFluxesEdgesND
       }
       tParallel::send(i, INITIAL, ndata, dsizeN);
     }
@@ -1896,7 +1898,7 @@ void tGraph::receiveInitial() {
 
   int dsizeN = 0;
   for (int i = 0; i < numGlobalPart; i++) {
-    dsizeN = 2 * remoteFlux[i].size() + 2 * downFlow[i].size();
+    dsizeN = 3 * remoteFlux[i].size() + 3 * downFlow[i].size();
     if (dsizeN > 0) {
       double* ndata = new double[dsizeN];
 
@@ -1908,12 +1910,14 @@ void tGraph::receiveInitial() {
           int soilID = static_cast<int>(ndata[d++]);//int soilID = *(reinterpret_cast<int*>(&ndata[d++]));//WR debug converts double pointer to int pointer and derefs as int--possible source undefined behavior
         (*ir)->setSoilID(soilID);
         (*ir)->setVArea(ndata[d++]);
+        (*ir)->setBedrockDepth(ndata[d++]);
       }
 
       for (ir = downFlow[i].begin(); ir != downFlow[i].end(); ++ir) {
           int soilID = static_cast<int>(ndata[d++]);// int soilID = *(reinterpret_cast<int*>(&ndata[d++])); //WR debug converts int pointer to double pointer and derefs as int--possible source undefined behavior
         (*ir)->setSoilID(soilID);
         (*ir)->setVArea(ndata[d++]);
+        (*ir)->setBedrockDepth(ndata[d++]);
       }
       delete [] ndata;
     }

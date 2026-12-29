@@ -1250,6 +1250,9 @@ void tCNode::writeRestart(ostream& rStr) const
   BinaryWrite(rStr, NfOld);
   BinaryWrite(rStr, RuOld);
   BinaryWrite(rStr, RiOld);
+  // Lateral unsaturated outflow, subtracted from this node on the next step.
+  // Qpin is not needed: tHydroModel::Reset() zeroes it before the file is written.
+  BinaryWrite(rStr, Qpout);
 
   // Canopy
   BinaryWrite(rStr, CanStorage);
@@ -1340,6 +1343,7 @@ void tCNode::readRestartBody(istream& rStr)
   BinaryRead(rStr, NfOld);
   BinaryRead(rStr, RuOld);
   BinaryRead(rStr, RiOld);
+  BinaryRead(rStr, Qpout);
 
   // Canopy
   BinaryRead(rStr, CanStorage);
@@ -1388,7 +1392,7 @@ void tCNode::readRestartBody(istream& rStr)
 void tCNode::skipRestartBody(istream& rStr)
 {
   double d;
-  for (int i = 0; i < 25; i++) BinaryRead(rStr, d);
+  for (int i = 0; i < 26; i++) BinaryRead(rStr, d); // doubles written by writeRestart()
   int32_t count; int iv;
   BinaryRead(rStr, count);
   for (int i = 0; i < count; i++) BinaryRead(rStr, iv);

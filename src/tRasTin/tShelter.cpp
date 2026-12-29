@@ -60,6 +60,11 @@ tShelter::tShelter(SimulationControl *simCtrPtr, tMesh<tCNode> * gridPtr,
   // Cout << "read DEM" << endl;
   readInputGrid(GridInPath);
 
+  // Keep the DEM's nodata value; 'dummy' now marks horizon cells with no value
+  const double demNoData = dummy;
+  int noHorizon = 0;
+  dummy = -9999.0;
+
 
   // cout << "initialize grid" << endl;
   tempGrid = new double* [NR]; 
@@ -200,6 +205,12 @@ tShelter::tShelter(SimulationControl *simCtrPtr, tMesh<tCNode> * gridPtr,
 	//initialize elevation
 	initZ = tempGrid[i][j];
 
+	// A nodata cell has no horizon; resampling skips it. Was: used as an elevation
+	if (initZ == demNoData) {
+	  gridIn[i][j] = dummy;
+	  continue;
+	}
+
 	//intitialize HA to lowest value
   	gridIn[i][j] = 0.0;
 
@@ -259,8 +270,8 @@ tShelter::tShelter(SimulationControl *simCtrPtr, tMesh<tCNode> * gridPtr,
 		  pow(pow(dR,2.0)*
 		  (pow(delRow,2.0) + pow(delCol,2.0)), 0.5));
 
-	  //compare to previous maxTan
-	  if (tempTan > maxTan) {
+	  //compare to previous maxTan. Was: if (tempTan > maxTan), nodata included
+	  if (tempZ != demNoData && tempTan > maxTan) {
 	    maxTan = tempTan;
 	    maxRow = k;
 	    maxCol = l;
@@ -324,6 +335,12 @@ tShelter::tShelter(SimulationControl *simCtrPtr, tMesh<tCNode> * gridPtr,
       varFromGrid[counter] = dummy;
       varFromGrid[counter] = eta->convertToVoronoiFormat(1);
       eta -> DestrtvCell();
+
+      // No DEM data under this cell: assume an open horizon
+      if (varFromGrid[counter] == dummy) {
+        varFromGrid[counter] = 0.0;
+        if (tempInd == 0) noHorizon++;
+      }
       
       counter++;
     }
@@ -393,6 +410,9 @@ tShelter::tShelter(SimulationControl *simCtrPtr, tMesh<tCNode> * gridPtr,
   //cout << "loop through next angle" << endl;  
   }//loop through next angle
 
+  if (noHorizon > 0)
+    cout << "\nWarning: DEMFILE has no data at " << noHorizon
+         << " nodes; they are not sheltered." << endl;
   
   //set up shelter and lv factors
   for (cn=niter.FirstP(); niter.IsActive(); cn=niter.NextP()) {

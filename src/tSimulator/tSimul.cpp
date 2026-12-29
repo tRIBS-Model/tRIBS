@@ -28,6 +28,10 @@
 #include <mpi.h>
 #endif
 
+// Restart file format. Raise it whenever the records in tCNode::writeRestart or
+// tKinemat::writeRestart change. 6.6 added Qpout (6.5 is used by an unmerged branch).
+static const uint32_t kRestartMajor = 6u, kRestartMinor = 6u;
+
 //=========================================================================
 //
 //
@@ -614,7 +618,7 @@ void Simulator::writeRestart(char* directory) const
   if (tParallel::isMaster()) {
     fstream rStr;
     rStr.open(sFile.str().c_str(), ios::out|ios::binary);
-    uint32_t magic = 0x54524853u, schema = 2u, verMaj = 6u, verMin = 4u;
+    uint32_t magic = 0x54524853u, schema = 2u, verMaj = kRestartMajor, verMin = kRestartMinor;
     BinaryWrite(rStr, magic);   BinaryWrite(rStr, schema);
     BinaryWrite(rStr, verMaj);  BinaryWrite(rStr, verMin);
     BinaryWrite(rStr, ct);      BinaryWrite(rStr, yr);
@@ -634,7 +638,7 @@ void Simulator::writeRestart(char* directory) const
 
   fstream rStr;
   rStr.open(sFile.str().c_str(), ios::out|ios::binary);
-  uint32_t magic = 0x54524853u, schema = 1u, verMaj = 6u, verMin = 4u;
+  uint32_t magic = 0x54524853u, schema = 1u, verMaj = kRestartMajor, verMin = kRestartMinor;
   BinaryWrite(rStr, magic);   BinaryWrite(rStr, schema);
   BinaryWrite(rStr, verMaj);  BinaryWrite(rStr, verMin);
   BinaryWrite(rStr, ct);      BinaryWrite(rStr, yr);
@@ -690,6 +694,13 @@ void Simulator::readRestart(tInputFile &InFl)
 
   BinaryRead(rStr, verMaj);
   BinaryRead(rStr, verMin);
+  if (verMaj != kRestartMajor || verMin != kRestartMinor) {
+    cerr << "ERROR: Restart file " << restartFile << " has format " << verMaj << "." << verMin
+         << ", but this version of tRIBS reads only format "
+         << kRestartMajor << "." << kRestartMinor << ".\n"
+         << "  Write a new restart file with this version (RESTARTMODE = 1)." << endl;
+    exit(1);
+  }
 
   double   fileCt;
   int32_t  yr, mo, dy, hr, snOpt, totalN, totalOut;
