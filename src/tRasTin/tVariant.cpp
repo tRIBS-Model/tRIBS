@@ -165,9 +165,10 @@ void tVariant::updateVariable(char *param)
 ** by driving the rain partition (coeffV*netP_veg + (1-coeffV)*rainfall)
 ** negative. Exits with a message naming the parameter, value, and node index.
 ** The 9999.99 no-data sentinel is skipped (e.g. unused root-zone depth grids).
+** Fractions above 1 by no more than resampling round-off are set to 1.
 **
 ***************************************************************************/
-static void ValidateLandUseGridValue(const char *param, double value,
+static void ValidateLandUseGridValue(const char *param, double &value,
                                      int nodeIndex, const char *gridFile)
 {
 	const double noData = 9999.99;
@@ -177,6 +178,12 @@ static void ValidateLandUseGridValue(const char *param, double value,
 	// Fraction-type parameters must lie in [0,1]; all others must be >= 0.
 	bool isFraction = (strcmp(param,"AL") == 0 || strcmp(param,"TF") == 0 ||
 	                   strcmp(param,"VF") == 0 || strcmp(param,"OT") == 0);
+
+	// Area weights lose precision with large map coordinates (up to ~1e-4 seen)
+	const double roundOff = 1.0e-3;
+	if (isFraction && value > 1.0 && value <= 1.0 + roundOff)
+		value = 1.0;
+
 	bool bad = (value < 0.0) || (isFraction && value > 1.0);
 
 	if (bad) {

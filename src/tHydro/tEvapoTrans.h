@@ -22,6 +22,9 @@
 #ifndef EVAPOTRANS_H
 #define EVAPOTRANS_H
 
+#include <string>
+#include <utility>
+#include <vector>
 #include "src/Headers/Inclusions.h"
 #include "src/tRasTin/tRainfall.h"
 
@@ -127,6 +130,7 @@ class tEvapoTrans
 
   // SKYnGM2008LU
   void SetGridTimeInfoVariables(tVariant *, char *);
+  std::vector<std::pair<int, std::string>> findLUGridFiles(tVariant *);
 
  protected:
   tMesh<tCNode> *gridPtr;

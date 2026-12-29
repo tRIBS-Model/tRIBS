@@ -13,6 +13,11 @@
 **
 ***************************************************************************/
 
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
 #include "src/tHydro/tEvapoTrans.h"
 #include "src/Headers/globalIO.h"
 
@@ -3879,16 +3884,10 @@ void tEvapoTrans::initialLUGridAssignment()
 	LandUseAlbGrid->updateLUVarOfPrevGrid("AL", ALgridFileNames[NowTillWhichALgrid-1]);
       }
       else {
-        // CJC2025: This is the safe way to initialize with the functions available.
-        // It ensures PrevGrid is correctly loaded first, avoiding the garbage copy.
+        // Before the first grid's date: hold its value. BothGrids must come first,
+        // since it shifts Until (still the table value here) into Prev.
+        LandUseAlbGrid->updateLUVarOfBothGrids("AL", ALgridFileNames[1]);
         LandUseAlbGrid->updateLUVarOfPrevGrid("AL", ALgridFileNames[1]);
-        // CJC2025: For interpolation, the UntilGrid must also be loaded. The only way
-        // is to use updateLUVarOfBothGrids. Since PrevGrid is now valid, the
-        // state-shift inside this function is safe. It will copy the correct
-        // PrevGrid value into itself (redundant) before loading the UntilGrid.
-        if (luInterpOption == 1) {
-            LandUseAlbGrid->updateLUVarOfBothGrids("AL", ALgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"TF")==0) {
@@ -3899,10 +3898,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	ThroughFallGrid->updateLUVarOfPrevGrid("TF", TFgridFileNames[NowTillWhichTFgrid-1]);
       }
       else {
+        ThroughFallGrid->updateLUVarOfBothGrids("TF", TFgridFileNames[1]);
         ThroughFallGrid->updateLUVarOfPrevGrid("TF", TFgridFileNames[1]);
-        if (luInterpOption == 1) {
-            ThroughFallGrid->updateLUVarOfBothGrids("TF", TFgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"VH")==0) {
@@ -3914,10 +3911,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	VegHeightGrid->updateLUVarOfPrevGrid("VH", VHgridFileNames[NowTillWhichVHgrid-1]);
       }
       else {
+        VegHeightGrid->updateLUVarOfBothGrids("VH", VHgridFileNames[1]);
         VegHeightGrid->updateLUVarOfPrevGrid("VH", VHgridFileNames[1]);
-        if (luInterpOption == 1) {
-            VegHeightGrid->updateLUVarOfBothGrids("VH", VHgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"SR")==0) {
@@ -3929,10 +3924,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	StomResGrid->updateLUVarOfPrevGrid("SR", SRgridFileNames[NowTillWhichSRgrid-1]);
       }
       else {
+        StomResGrid->updateLUVarOfBothGrids("SR", SRgridFileNames[1]);
         StomResGrid->updateLUVarOfPrevGrid("SR", SRgridFileNames[1]);
-        if (luInterpOption == 1) {
-            StomResGrid->updateLUVarOfBothGrids("SR", SRgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"VF")==0) {
@@ -3944,10 +3937,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	VegFractGrid->updateLUVarOfPrevGrid("VF", VFgridFileNames[NowTillWhichVFgrid-1]);
       }
       else {
+        VegFractGrid->updateLUVarOfBothGrids("VF", VFgridFileNames[1]);
         VegFractGrid->updateLUVarOfPrevGrid("VF", VFgridFileNames[1]);
-        if (luInterpOption == 1) {
-            VegFractGrid->updateLUVarOfBothGrids("VF", VFgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"CC")==0) {
@@ -3959,10 +3950,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	CanFieldCapGrid->updateLUVarOfPrevGrid("CC", CCgridFileNames[NowTillWhichCCgrid-1]);
       }
       else {
+        CanFieldCapGrid->updateLUVarOfBothGrids("CC", CCgridFileNames[1]);
         CanFieldCapGrid->updateLUVarOfPrevGrid("CC", CCgridFileNames[1]);
-        if (luInterpOption == 1) {
-            CanFieldCapGrid->updateLUVarOfBothGrids("CC", CCgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"DC")==0) {
@@ -3974,10 +3963,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	DrainCoeffGrid->updateLUVarOfPrevGrid("DC", DCgridFileNames[NowTillWhichDCgrid-1]);
       }
       else {
+        DrainCoeffGrid->updateLUVarOfBothGrids("DC", DCgridFileNames[1]);
         DrainCoeffGrid->updateLUVarOfPrevGrid("DC", DCgridFileNames[1]);
-        if (luInterpOption == 1) {
-            DrainCoeffGrid->updateLUVarOfBothGrids("DC", DCgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"DE")==0) {
@@ -3989,10 +3976,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	DrainExpParGrid->updateLUVarOfPrevGrid("DE", DEgridFileNames[NowTillWhichDEgrid-1]);
       }
       else {
+        DrainExpParGrid->updateLUVarOfBothGrids("DE", DEgridFileNames[1]);
         DrainExpParGrid->updateLUVarOfPrevGrid("DE", DEgridFileNames[1]);
-        if (luInterpOption == 1) {
-            DrainExpParGrid->updateLUVarOfBothGrids("DE", DEgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"OT")==0) {
@@ -4004,10 +3989,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	OptTransmCoeffGrid->updateLUVarOfPrevGrid("OT", OTgridFileNames[NowTillWhichOTgrid-1]);
       }
       else {
+        OptTransmCoeffGrid->updateLUVarOfBothGrids("OT", OTgridFileNames[1]);
         OptTransmCoeffGrid->updateLUVarOfPrevGrid("OT", OTgridFileNames[1]);
-        if (luInterpOption == 1) {
-            OptTransmCoeffGrid->updateLUVarOfBothGrids("OT", OTgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"LA")==0) {
@@ -4019,10 +4002,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	LeafAIGrid->updateLUVarOfPrevGrid("LA", LAgridFileNames[NowTillWhichLAgrid-1]);
       }
       else {
+        LeafAIGrid->updateLUVarOfBothGrids("LA", LAgridFileNames[1]);
         LeafAIGrid->updateLUVarOfPrevGrid("LA", LAgridFileNames[1]);
-        if (luInterpOption == 1) {
-            LeafAIGrid->updateLUVarOfBothGrids("LA", LAgridFileNames[1]);
-        }
       }
     }
     // CJC2025: New parameters 
@@ -4035,10 +4016,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	EvapThreshGrid->updateLUVarOfPrevGrid("SE", SEgridFileNames[NowTillWhichSEgrid-1]);
       }
       else {
+        EvapThreshGrid->updateLUVarOfBothGrids("SE", SEgridFileNames[1]);
         EvapThreshGrid->updateLUVarOfPrevGrid("SE", SEgridFileNames[1]);
-        if (luInterpOption == 1) {
-            EvapThreshGrid->updateLUVarOfBothGrids("SE", SEgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"ST")==0) {
@@ -4050,10 +4029,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	TransThreshGrid->updateLUVarOfPrevGrid("ST", STgridFileNames[NowTillWhichSTgrid-1]);
       }
       else {
+        TransThreshGrid->updateLUVarOfBothGrids("ST", STgridFileNames[1]);
         TransThreshGrid->updateLUVarOfPrevGrid("ST", STgridFileNames[1]);
-        if (luInterpOption == 1) {
-            TransThreshGrid->updateLUVarOfBothGrids("ST", STgridFileNames[1]);
-        }
       }
     }
     if (strcmp(LUgridParamNames[ct],"RZ")==0) {
@@ -4065,10 +4042,8 @@ void tEvapoTrans::initialLUGridAssignment()
 	RootZoneDepthGrid->updateLUVarOfPrevGrid("RZ", RZgridFileNames[NowTillWhichRZgrid-1]);
       }
       else {
+        RootZoneDepthGrid->updateLUVarOfBothGrids("RZ", RZgridFileNames[1]);
         RootZoneDepthGrid->updateLUVarOfPrevGrid("RZ", RZgridFileNames[1]);
-        if (luInterpOption == 1) {
-            RootZoneDepthGrid->updateLUVarOfBothGrids("RZ", RZgridFileNames[1]);
-        }
       }
     }
   } // end for loop
@@ -4608,73 +4583,89 @@ void tEvapoTrans::integratedLUVars(tCNode* cNode, double te){
 
 /***************************************************************************
 **
+** tEvapoTrans::findLUGridFiles() Function
+**
+** Finds the time-stamped grids (<name>MMDDYYYYHH.<ext>) of one land use
+** parameter that cover the run, in time order. Returns the hours from
+** STARTDATE (negative if earlier) and the file names.
+**
+***************************************************************************/
+std::vector<std::pair<int, std::string>> tEvapoTrans::findLUGridFiles(tVariant *VariantLU)
+{
+	// Hours since a fixed date, proleptic Gregorian calendar
+	auto hoursOf = [](int y, int m, int d, int h) {
+		if (m <= 2) { y--; m += 12; }
+		return 24L*(365L*y + y/4 - y/100 + y/400 + (153*(m - 3) + 2)/5 + d) + h;
+	};
+	const long start = hoursOf(timer->yearS, timer->monthS, timer->dayS, timer->hourS);
+
+	const std::filesystem::path base(VariantLU->getInputName());
+	const std::string prefix = base.filename().string();
+	const std::string suffix = std::string(".") + VariantLU->getExtension();
+	const std::filesystem::path dir = base.has_parent_path() ? base.parent_path() : ".";
+
+	std::vector<std::pair<int, std::string>> grids;
+	std::error_code ec;
+	for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
+		const std::string name = entry.path().filename().string();
+		if (name.size() != prefix.size() + 10 + suffix.size() ||
+			name.compare(0, prefix.size(), prefix) != 0 ||
+			name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)
+			continue;
+		const std::string stamp = name.substr(prefix.size(), 10);
+		if (stamp.find_first_not_of("0123456789") != std::string::npos)
+			continue;
+		const int month = stoi(stamp.substr(0,2)), day = stoi(stamp.substr(2,2));
+		const int year = stoi(stamp.substr(4,4)), hour = stoi(stamp.substr(8,2));
+		if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23)
+			continue;
+		const std::string file = VariantLU->getInputName() + stamp + suffix;
+		if (file.size() >= kName) {
+			cout << "\nError: Land use grid path is too long (limit " << kName - 1
+			     << " characters): " << file << "\nExiting Program...\n\n" << endl;
+			exit(1);
+		}
+		grids.emplace_back((int)(hoursOf(year, month, day, hour) - start), file);
+	}
+	std::sort(grids.begin(), grids.end());
+
+	// Trim to the grids that bracket the run
+	while (grids.size() > 1 && grids[1].first <= 0)
+		grids.erase(grids.begin());
+	while (grids.size() > 1 && grids[grids.size()-2].first >= timer->getEndTime())
+		grids.pop_back();
+	return grids;
+}
+
+/***************************************************************************
+**
 ** SetGridTimeInfoVariables() Function
 **
 ***************************************************************************/
 void tEvapoTrans::SetGridTimeInfoVariables(tVariant *VariantLU, char *LUgridParamName)
 {
-	int checkhour, checkday, checkmonth, checkyear, checkminute;
-	int currentTimeLU, GridHourCounter, numFilesCounter;
+	int GridHourCounter, numFilesCounter;
 	int *tempgridhours;
 	int DiffBetweenGridHours;
 
-	checkhour = timer->hourS; 
-	checkday = timer->dayS;
-	checkmonth = timer->monthS;
-	checkyear = timer->yearS;
-	checkminute = 0;
+	// Grids that cover the run: the last one at or before STARTDATE through the
+	// first one at or after its end. Was: only grids dated within the run
+	const std::vector<std::pair<int, std::string>> grids = findLUGridFiles(VariantLU);
+	numFilesCounter = (int)grids.size();
 
-	if (strcmp(LUgridParamName,"AL")==0) {numALfiles = 0;}
-	else if (strcmp(LUgridParamName,"TF")==0) {numTFfiles = 0;}
-	else if (strcmp(LUgridParamName,"VH")==0) {numVHfiles = 0;}
-	else if (strcmp(LUgridParamName,"SR")==0) {numSRfiles = 0;}
-	else if (strcmp(LUgridParamName,"VF")==0) {numVFfiles = 0;}
-	else if (strcmp(LUgridParamName,"CC")==0) {numCCfiles = 0;}
-	else if (strcmp(LUgridParamName,"DC")==0) {numDCfiles = 0;}
-	else if (strcmp(LUgridParamName,"DE")==0) {numDEfiles = 0;}
-	else if (strcmp(LUgridParamName,"OT")==0) {numOTfiles = 0;}
-	else if (strcmp(LUgridParamName,"LA")==0) {numLAfiles = 0;}
-    else if (strcmp(LUgridParamName,"SE")==0) {numSEfiles = 0;} // CJC2025
-    else if (strcmp(LUgridParamName,"ST")==0) {numSTfiles = 0;} // CJC2025
-    else if (strcmp(LUgridParamName,"RZ")==0) {numRZfiles = 0;}
-
-	numFilesCounter = 0;
-	currentTimeLU = 0;
-
-	while( (double)(currentTimeLU) <= timer->getEndTime() ) { 
-
-		if ( VariantLU->infile2.is_open() )
-			VariantLU->infile2.close();
-
-		snprintf(VariantLU->fileIn,sizeof(VariantLU->fileIn),"%s%02d%02d%04d%02d.%s", VariantLU->getInputName(),
-			checkmonth, checkday, checkyear, checkhour, VariantLU->getExtension() );//WR--09192023: 'sprintf' is deprecated: This function is provided for compatibility reasons only.
-
-		VariantLU->infile2.open(VariantLU->fileIn);
-	
-		if ( VariantLU->infile2.is_open() ) {
-
-			if (strcmp(LUgridParamName,"AL")==0) {numALfiles++;}
-			else if (strcmp(LUgridParamName,"TF")==0) {numTFfiles++;}
-			else if (strcmp(LUgridParamName,"VH")==0) {numVHfiles++;}
-			else if (strcmp(LUgridParamName,"SR")==0) {numSRfiles++;}
-			else if (strcmp(LUgridParamName,"VF")==0) {numVFfiles++;}
-			else if (strcmp(LUgridParamName,"CC")==0) {numCCfiles++;}
-			else if (strcmp(LUgridParamName,"DC")==0) {numDCfiles++;}
-			else if (strcmp(LUgridParamName,"DE")==0) {numDEfiles++;}
-			else if (strcmp(LUgridParamName,"OT")==0) {numOTfiles++;}
-			else if (strcmp(LUgridParamName,"LA")==0) {numLAfiles++;}
-            else if (strcmp(LUgridParamName,"SE")==0) {numSEfiles++;} // <<< ADDED
-            else if (strcmp(LUgridParamName,"ST")==0) {numSTfiles++;} // <<< ADDED
-            else if (strcmp(LUgridParamName,"RZ")==0) {numRZfiles++;}
-
-			numFilesCounter++;
-		}
-
-		timer->correctCalendarTime((double)(currentTimeLU), (double)(1), &checkminute, 
-						&checkhour, &checkday, &checkmonth, &checkyear);
-
-		currentTimeLU++;
-	}
+	if (strcmp(LUgridParamName,"AL")==0) {numALfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"TF")==0) {numTFfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"VH")==0) {numVHfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"SR")==0) {numSRfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"VF")==0) {numVFfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"CC")==0) {numCCfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"DC")==0) {numDCfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"DE")==0) {numDEfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"OT")==0) {numOTfiles = numFilesCounter;}
+	else if (strcmp(LUgridParamName,"LA")==0) {numLAfiles = numFilesCounter;}
+    else if (strcmp(LUgridParamName,"SE")==0) {numSEfiles = numFilesCounter;} // CJC2025
+    else if (strcmp(LUgridParamName,"ST")==0) {numSTfiles = numFilesCounter;} // CJC2025
+    else if (strcmp(LUgridParamName,"RZ")==0) {numRZfiles = numFilesCounter;}
 
 	// CJC2025: Kick user out and let them know if they are trying to use interpolation
 	// with only one grid file.
@@ -4704,12 +4695,6 @@ void tEvapoTrans::SetGridTimeInfoVariables(tVariant *VariantLU, char *LUgridPara
 		Cout << "\thas only one grid, assumed over the entire simulation time " << endl;
 		Cout << "\nContinuing execution anyway..."<<endl<<endl;
 	}
-
-	checkhour = timer->hourS; 
-	checkday = timer->dayS;
-	checkmonth = timer->monthS;
-	checkyear = timer->yearS;
-	checkminute = 0;
 
 	if (strcmp(LUgridParamName,"AL")==0) {
 		ALgridhours = new int [numALfiles+1]; // The +1 means that the 0th value is not used
@@ -4807,86 +4792,67 @@ void tEvapoTrans::SetGridTimeInfoVariables(tVariant *VariantLU, char *LUgridPara
 	tempgridhours = new int [numFilesCounter+1];
 	tempgridhours[0]=0;
 
-	currentTimeLU = 0;
 	GridHourCounter = 0;
 
-	while( (double)(currentTimeLU) <= timer->getEndTime() ) { 
+	for (const auto &grid : grids) {
 
-		if (VariantLU->infile2.is_open() ) {
-			VariantLU->infile2.close();
+		GridHourCounter++;
+
+		if (strcmp(LUgridParamName,"AL")==0) {
+			ALgridhours[GridHourCounter]=grid.first;
+			strcpy(ALgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"TF")==0) {
+			TFgridhours[GridHourCounter]=grid.first;
+			strcpy(TFgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"VH")==0) {
+			VHgridhours[GridHourCounter]=grid.first;
+			strcpy(VHgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"SR")==0) {
+			SRgridhours[GridHourCounter]=grid.first;
+			strcpy(SRgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"VF")==0) {
+			VFgridhours[GridHourCounter]=grid.first;
+			strcpy(VFgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"CC")==0) {
+			CCgridhours[GridHourCounter]=grid.first;
+			strcpy(CCgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"DC")==0) {
+			DCgridhours[GridHourCounter]=grid.first;
+			strcpy(DCgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"DE")==0) {
+			DEgridhours[GridHourCounter]=grid.first;
+			strcpy(DEgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"OT")==0) {
+			OTgridhours[GridHourCounter]=grid.first;
+			strcpy(OTgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+		else if (strcmp(LUgridParamName,"LA")==0) {
+			LAgridhours[GridHourCounter]=grid.first;
+			strcpy(LAgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+        // CJC2025: New parameters
+        else if (strcmp(LUgridParamName,"SE")==0) {
+			SEgridhours[GridHourCounter]=grid.first;
+			strcpy(SEgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+        else if (strcmp(LUgridParamName,"ST")==0) {
+			STgridhours[GridHourCounter]=grid.first;
+			strcpy(STgridFileNames[GridHourCounter],grid.second.c_str());
+		}
+        else if (strcmp(LUgridParamName,"RZ")==0) {
+			RZgridhours[GridHourCounter]=grid.first;
+			strcpy(RZgridFileNames[GridHourCounter],grid.second.c_str());
 		}
 
-		snprintf(VariantLU->fileIn,sizeof(VariantLU->fileIn),"%s%02d%02d%04d%02d.%s", VariantLU->getInputName(),
-			checkmonth, checkday, checkyear, checkhour, VariantLU->getExtension() );//WR--09192023: 'sprintf' is deprecated: This function is provided for compatibility reasons only.
-
-		VariantLU->infile2.open(VariantLU->fileIn);
-	
-		if (VariantLU->infile2.is_open()) {
-
-			GridHourCounter++;
-
-			if (strcmp(LUgridParamName,"AL")==0) {
-				ALgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(ALgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"TF")==0) {
-				TFgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(TFgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"VH")==0) {
-				VHgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(VHgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"SR")==0) {
-				SRgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(SRgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"VF")==0) {
-				VFgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(VFgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"CC")==0) {
-				CCgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(CCgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"DC")==0) {
-				DCgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(DCgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"DE")==0) {
-				DEgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(DEgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"OT")==0) {
-				OTgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(OTgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			else if (strcmp(LUgridParamName,"LA")==0) {
-				LAgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(LAgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-            // CJC2025: New parameters
-            else if (strcmp(LUgridParamName,"SE")==0) {
-				SEgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(SEgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-            else if (strcmp(LUgridParamName,"ST")==0) {
-				STgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(STgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-            else if (strcmp(LUgridParamName,"RZ")==0) {
-				RZgridhours[GridHourCounter]=currentTimeLU;
-				strcpy(RZgridFileNames[GridHourCounter],VariantLU->fileIn);
-			}
-			
-			tempgridhours[GridHourCounter]=currentTimeLU;
-
-		}
-
-		timer->correctCalendarTime((double)(currentTimeLU), (double)(1), &checkminute, 
-						&checkhour, &checkday, &checkmonth, &checkyear);
-
-		currentTimeLU++;
+		tempgridhours[GridHourCounter]=grid.first;
 	}
 
 	for (int ii=1; ii<=numFilesCounter;ii++) {
